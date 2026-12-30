@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "hieu-chu-han",
   "main": ".open-next/worker.js",
+  // esbuild's keepNames puts a __name() helper into the theme script next-themes inlines in the page, where it is undefined
+  "keep_names": false,
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   // The live domain. DNS record and certificate belong to the Worker (a custom domain).
