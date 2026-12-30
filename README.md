@@ -1,6 +1,6 @@
 # Hiểu Chữ Hán
 
-Từ điển offline Trung - Hán Việt, phân tích chữ Hán, bộ thủ.
+Từ điển Trung - Hán Việt, phân tích chữ Hán, bộ thủ.
 
 Live: **[hieuchuhan.phucbm.com](https://hieuchuhan.phucbm.com)**
 
@@ -28,7 +28,7 @@ Type a Chinese character, compound word, or pinyin — the app instantly shows:
 - Related / compound words
 - HSK level and frequency stats
 
-Installable as a PWA. Works offline after first visit. Auto-updates silently on new deploys.
+Installable as a PWA.
 
 ---
 

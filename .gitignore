@@ -47,10 +47,6 @@ next-env.d.ts
 # Claude Code local settings
 .claude/settings.local.json
 
-# serwist
-public/sw*
-public/swe-worker*
-
 # database dumps (npm run db:dump, before each migration)
 /db/dumps/
 
