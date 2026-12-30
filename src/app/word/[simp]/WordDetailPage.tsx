@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState, useTransition, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
+import { toast } from "sonner";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { ContentArea } from "@/components/layout/content-area";
 import { getWordEntries } from "@/app/actions";
@@ -15,7 +16,7 @@ interface WordDetailPageProps {
 export function WordDetailPage({ simp }: WordDetailPageProps) {
   const [entries, setEntries] = useState<WordEntry[]>([]);
   const [activeTab, setActiveTab] = useState<string | undefined>();
-  const [, startTransition] = useTransition();
+  const [loading, setLoading] = useState(true);
 
   const {
     history,
@@ -31,12 +32,22 @@ export function WordDetailPage({ simp }: WordDetailPageProps) {
   } = useHistory();
 
   useEffect(() => {
-    startTransition(async () => {
-      const result = await getWordEntries(simp);
-      setEntries(result);
-      if (result[0]) setActiveTab(wordKey(result[0]));
-    });
-  }, [simp]); // eslint-disable-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    setLoading(true);
+    getWordEntries(simp)
+      .then((result) => {
+        if (cancelled) return;
+        setEntries(result);
+        if (result[0]) setActiveTab(wordKey(result[0]));
+      })
+      .catch((e) => toast.error(e instanceof Error ? e.message : String(e)))
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [simp]);
 
   const hasTrackedRef = useRef(false);
   useEffect(() => {
@@ -72,6 +83,7 @@ export function WordDetailPage({ simp }: WordDetailPageProps) {
         activeTab={activeTab}
         onTabChange={handleTabChange}
         onWordClick={openWord}
+        loading={loading}
       />
     </AppLayout>
   );

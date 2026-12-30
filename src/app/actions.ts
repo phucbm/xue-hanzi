@@ -1,14 +1,30 @@
 /**
  * actions.ts — Dictionary lookup functions
  *
- * Runs client-side: data is fetched from /data/dictionary.json (generated
- * once by `npx tsx scripts/build-dictionary.ts` and committed to the repo).
- * No server required — compatible with `output: 'export'` (static site).
+ * Runs in the browser and asks the dictionary routes (src/app/api/dict/), which search the D1 database. Plain
+ * fetches, not server actions: the browser runs server actions one at a time.
+ * A failed request throws with the full message; the caller shows it.
  */
 
-import { lookupWord, getWordDetail } from "@/core/client-dictionary";
-import { isCompound, segmentWord } from "@/core/segmenter";
 import type { WordEntry, WordSummary } from "@/core/types";
+
+/** The list route's size limit. */
+const LIST_SIZE = 500;
+
+async function getJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    const body = await res.text();
+    let message = body || res.statusText;
+    try {
+      message = JSON.parse(body).error ?? message;
+    } catch {
+      // not JSON: the body is the message
+    }
+    throw new Error(`Lỗi ${res.status}: ${message}`);
+  }
+  return res.json() as Promise<T>;
+}
 
 /**
  * Convert a full WordEntry to a lightweight WordSummary for dropdowns/lists.
@@ -27,9 +43,7 @@ function toWordSummary(entry: WordEntry): WordSummary {
  * Get auto-suggest results while the user is typing (top 10).
  */
 export async function suggestWords(query: string): Promise<WordSummary[]> {
-  const trimmed = query.trim();
-  if (!trimmed) return [];
-  return (await lookupWord(trimmed)).slice(0, 10).map(toWordSummary);
+  return (await searchWords(query)).slice(0, 10).map(toWordSummary);
 }
 
 /**
@@ -38,7 +52,7 @@ export async function suggestWords(query: string): Promise<WordSummary[]> {
 export async function searchWords(query: string): Promise<WordEntry[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
-  return (await lookupWord(trimmed)).slice(0, 20);
+  return getJson<WordEntry[]>(`/api/dict/search?q=${encodeURIComponent(trimmed)}`);
 }
 
 /**
@@ -49,28 +63,38 @@ export async function searchWords(query: string): Promise<WordEntry[]> {
 export async function getWordEntries(input: string): Promise<WordEntry[]> {
   const trimmed = input.trim();
   if (!trimmed) return [];
+  return getJson<WordEntry[]>(`/api/dict/word?q=${encodeURIComponent(trimmed)}`);
+}
 
-  if (isCompound(trimmed)) {
-    const rawSegments = segmentWord(trimmed);
-    const seen = new Set<string>();
-    const segments = rawSegments.filter((seg) => {
-      if (seen.has(seg)) return false;
-      seen.add(seg);
-      return true;
+/**
+ * Exact entries for a list of words, without nested entries. Words the dictionary doesn't hold are left out.
+ */
+export async function getListEntries(words: string[]): Promise<Map<string, WordEntry>> {
+  const unique = [...new Set(words)];
+  const entries = new Map<string, WordEntry>();
+  for (let i = 0; i < unique.length; i += LIST_SIZE) {
+    const found = await getJson<Record<string, WordEntry>>("/api/dict/words", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ words: unique.slice(i, i + LIST_SIZE) }),
     });
-    const results = await Promise.all(
-      segments.map(async (seg): Promise<WordEntry | null> => {
-        const detail = await getWordDetail(seg);
-        if (detail) return detail;
-        const found = await lookupWord(seg);
-        return found[0] ?? null;
-      })
-    );
-    return results.filter((e): e is WordEntry => e !== null);
+    for (const [word, entry] of Object.entries(found)) entries.set(word, entry);
   }
+  return entries;
+}
 
-  const detail = await getWordDetail(trimmed);
-  if (detail) return [detail];
-  const found = await lookupWord(trimmed);
-  return found.slice(0, 1);
+/**
+ * The entry to show for each word of a deck list: the exact one, else what its word page opens with.
+ */
+export async function getRowEntries(words: string[]): Promise<Map<string, WordEntry>> {
+  const entries = await getListEntries(words);
+  await Promise.all(
+    words
+      .filter((word) => !entries.has(word))
+      .map(async (word) => {
+        const [first] = await getWordEntries(word);
+        if (first) entries.set(word, first);
+      })
+  );
+  return entries;
 }

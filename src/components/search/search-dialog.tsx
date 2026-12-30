@@ -23,7 +23,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { PenLineIcon, SearchIcon, XIcon } from "lucide-react"
+import { toast } from "sonner"
+import { Loader2Icon, PenLineIcon, SearchIcon, XIcon } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -73,7 +74,14 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
   const [query, setQuery]     = useState("")
   const [results, setResults] = useState<WordEntry[]>([])
   const [searched, setSearched] = useState(false)
+  const [searching, setSearching] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
+  // Only the latest search fills the list; typing or clearing drops the one in flight.
+  const searchRef = useRef(0)
+  const dropSearch = useCallback(() => {
+    searchRef.current++
+    setSearching(false)
+  }, [])
 
   // Ctrl+K / Cmd+K
   useEffect(() => {
@@ -103,7 +111,18 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
   const runSearch = useCallback(async () => {
     const q = query.trim()
     if (!q) return
-    const found = await searchWords(q)
+    const request = ++searchRef.current
+    setSearching(true)
+    let found: WordEntry[]
+    try {
+      found = await searchWords(q)
+    } catch (e) {
+      if (request === searchRef.current) setSearching(false)
+      toast.error(e instanceof Error ? e.message : String(e))
+      return
+    }
+    if (request !== searchRef.current) return
+    setSearching(false)
     if (found.length === 0 && /[一-鿿㐀-䶿]/.test(q)) {
       // No combined-word match but query is CJK — open directly so segmentWord
       // splits it into per-character tabs (e.g. 资员 → 资 + 员)
@@ -121,9 +140,10 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
 
   const handleCandidateClick = useCallback((hanzi: string) => {
     setQuery((prev) => prev + hanzi)
+    dropSearch()
     setSearched(false)
     inputRef.current?.focus()
-  }, [])
+  }, [dropSearch])
 
   const body = (
     <>
@@ -163,6 +183,7 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
                 onChange={(e) => {
                   const v = e.target.value
                   setQuery(v)
+                  dropSearch()
                   setSearched(false)
                   if (!v) setResults([])
                 }}
@@ -174,7 +195,7 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
                 type="button"
                 tabIndex={-1}
                 aria-label="Xóa"
-                onClick={() => { setQuery(""); setResults([]); setSearched(false); inputRef.current?.focus() }}
+                onClick={() => { dropSearch(); setQuery(""); setResults([]); setSearched(false); inputRef.current?.focus() }}
                 className={`absolute right-0 top-1/2 -translate-y-1/2 p-1 text-muted-foreground transition-opacity ${query ? "opacity-60 hover:opacity-100 cursor-pointer" : "opacity-20 pointer-events-none"}`}
               >
                 <XIcon className="size-3.5" />
@@ -186,7 +207,12 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
             </Button>
           </div>
 
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 overflow-y-auto" aria-busy={searching}>
+            {searching && (
+              <div className="flex justify-center py-3 text-muted-foreground">
+                <Loader2Icon className="size-4 animate-spin" />
+              </div>
+            )}
             {!searched && results.length === 0 && (
               <RecentSearch labels={recentWordLabels} onSelect={handleSelect} />
             )}

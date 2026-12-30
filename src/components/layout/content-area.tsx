@@ -156,7 +156,10 @@ export function ContentArea({ entries, activeTab, onTabChange, onWordClick, load
   }
 
   return (
-    <div className="max-w-3xl mx-auto w-full py-4">
+    <div
+      className={`max-w-3xl mx-auto w-full py-4 transition-opacity ${loading ? "opacity-50" : ""}`}
+      aria-busy={loading}
+    >
       <WordTabs
         entries={entries}
         onWordClick={onWordClick}

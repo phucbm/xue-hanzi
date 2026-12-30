@@ -5,7 +5,7 @@ import { Cloud, CloudOff, Loader2, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { getWordDetail } from "@/core/client-dictionary";
+import { getListEntries } from "@/app/actions";
 import type { HistoryEntry } from "@/core/types";
 import type { WordEntry } from "@/core/types";
 import { toast } from "sonner";
@@ -47,19 +47,9 @@ export function HistoryList({
   useEffect(() => {
     const wordEntries = history.filter((e) => e.type === "word");
     if (wordEntries.length === 0) return;
-    Promise.all(
-      wordEntries.map((e) =>
-        getWordDetail(e.label).then((entry) => ({ label: e.label, entry }))
-      )
-    ).then((results) => {
-      setEntryMap(
-        new Map(
-          results
-            .filter((r): r is { label: string; entry: WordEntry } => r.entry !== null)
-            .map((r) => [r.label, r.entry])
-        )
-      );
-    });
+    getListEntries(wordEntries.map((e) => e.label))
+      .then(setEntryMap)
+      .catch((e) => toast.error(e instanceof Error ? e.message : String(e)));
   }, [history]);
 
   async function handleAuth(e: React.FormEvent) {
