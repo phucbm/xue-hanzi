@@ -38,7 +38,7 @@ const handler = async (req: NextRequest) => {
   if (isPaidModel(requestedModel) && !authed) {
     return new Response("Cần đăng nhập để dùng model trả phí.", { status: 401 });
   }
-  const resolvedModel = (isAllowedModel(requestedModel) ? requestedModel : null) ?? getDefaultModel().id;
+  const resolvedModel = (isAllowedModel(requestedModel) ? requestedModel : null) ?? getDefaultModel(authed).id;
 
   // capture observe()'s root span BEFORE propagateAttributes nests further
   const rootCtx = context.active();

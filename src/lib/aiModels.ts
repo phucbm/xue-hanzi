@@ -14,31 +14,15 @@ export type AiModel = {
   contextWindow: number;
   maxCompletionTokens: number;
   pricing: AiModelPricing;
+  /** A visitor's model when none is chosen: a free one. */
   default?: true;
+  /** The logged-in owner's model when none is chosen. */
+  ownerDefault?: true;
   paid?: true;
 };
 
 export const AI_MODELS: AiModel[] = [
   // --- Free models ---
-  // fetched: 2025-06-29 | context: 131072 | max_completion: 131072 | prompt: $0 | completion: $0
-  {
-    id: "openai/gpt-oss-120b:free",
-    label: "gpt-oss-120b",
-    provider: "OpenAI",
-    contextWindow: 131_072,
-    maxCompletionTokens: 131_072,
-    pricing: { promptPerToken: 0, completionPerToken: 0 },
-    default: true,
-  },
-  // fetched: 2025-06-29 | context: 262144 | max_completion: 32768 | prompt: $0 | completion: $0
-  {
-    id: "poolside/laguna-m.1:free",
-    label: "Laguna M.1",
-    provider: "Poolside",
-    contextWindow: 262_144,
-    maxCompletionTokens: 32_768,
-    pricing: { promptPerToken: 0, completionPerToken: 0 },
-  },
   // fetched: 2025-06-29 | context: 262144 | max_completion: 8192 | prompt: $0 | completion: $0
   {
     id: "google/gemma-4-31b-it:free",
@@ -47,26 +31,19 @@ export const AI_MODELS: AiModel[] = [
     contextWindow: 262_144,
     maxCompletionTokens: 8_192,
     pricing: { promptPerToken: 0, completionPerToken: 0 },
-  },
-  // fetched: 2025-06-29 | context: 1048576 | max_completion: 262000 | prompt: $0 | completion: $0
-  {
-    id: "qwen/qwen3-coder:free",
-    label: "Qwen3 Coder 480B",
-    provider: "Qwen",
-    contextWindow: 1_048_576,
-    maxCompletionTokens: 262_000,
-    pricing: { promptPerToken: 0, completionPerToken: 0 },
+    default: true,
   },
   // --- Paid models (requires passphrase) ---
-  // fetched: 2025-06-29 | context: 131072 | max_completion: 131072 | prompt: $0.03/1M | completion: $0.15/1M
+  // fetched: 2026-12-30 | context: 131072 | prompt: $0.09/1M | completion: $0.36/1M
   {
     id: "openai/gpt-oss-120b",
     label: "gpt-oss-120b",
     provider: "OpenAI",
     contextWindow: 131_072,
     maxCompletionTokens: 131_072,
-    pricing: { promptPerToken: 0.00000003, completionPerToken: 0.00000015 },
+    pricing: { promptPerToken: 0.00000009, completionPerToken: 0.00000036 },
     paid: true,
+    ownerDefault: true,
   },
   // fetched: 2025-06-29 | context: 400000 | max_completion: 128000 | prompt: $0.75/1M | completion: $4.50/1M
   {
@@ -110,8 +87,9 @@ export const AI_MODELS: AiModel[] = [
   },
 ];
 
-export function getDefaultModel(): AiModel {
-  return AI_MODELS.find((m) => m.default) ?? AI_MODELS[0];
+/** The model used when none, or one no longer listed, is asked for. A visitor's is never a paid one. */
+export function getDefaultModel(loggedIn: boolean): AiModel {
+  return AI_MODELS.find((m) => (loggedIn ? m.ownerDefault : m.default))!;
 }
 
 export function getModelById(id: string): AiModel | undefined {
