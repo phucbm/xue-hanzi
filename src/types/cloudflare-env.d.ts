@@ -15,6 +15,7 @@ declare global {
   interface CloudflareEnv {
     DICT: DictDb;
     APP_DB?: AppD1;
+    BOOK?: import("@/lib/bookTypes").Book;
     DICT_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   }
 }
