@@ -1,4 +1,5 @@
-import { createClient } from "@libsql/client";
+// The web build: fetch and WebSocket only, so it runs on Workers.
+import { createClient } from "@libsql/client/web";
 
 function createTursoClient() {
   const url = process.env.TURSO_DATABASE_URL;

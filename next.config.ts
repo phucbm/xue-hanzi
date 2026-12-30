@@ -1,7 +1,10 @@
 import type { NextConfig } from "next";
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
-const nextConfig: NextConfig = {};
+const nextConfig: NextConfig = {
+  // The AI prompts (public/prompts/) are imported as text: a Worker has no disk to read them from.
+  turbopack: { rules: { "*.md": { type: "text" } } },
+};
 
 export default nextConfig;
 

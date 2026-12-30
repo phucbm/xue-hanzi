@@ -6,7 +6,7 @@ export const langfuseSpanProcessor = new LangfuseSpanProcessor();
 
 const tracerProvider = new NodeTracerProvider({
   resource: resourceFromAttributes({
-    "service.name": process.env.VERCEL_ENV ?? "development",
+    "service.name": process.env.APP_ENV ?? "development",
   }),
   spanProcessors: [langfuseSpanProcessor],
 });

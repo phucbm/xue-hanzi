@@ -1,19 +1,11 @@
 import { NextRequest } from "next/server";
-import { readFile } from "fs/promises";
-import path from "path";
 import { db } from "@/lib/turso";
+import { clientIp } from "@/lib/clientIp";
+import template from "../../../../../public/prompts/char-recognize.md";
 import { IP_DAILY_LIMIT, AI_WINDOW_MS } from "@/lib/aiConstants";
 
 const AI_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-
-function getClientIp(req: NextRequest): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    req.headers.get("x-real-ip") ??
-    "unknown"
-  );
-}
 
 export async function POST(req: NextRequest) {
   const key = process.env.OPENROUTER_API_KEY;
@@ -30,7 +22,7 @@ export async function POST(req: NextRequest) {
 
 
   if (db) {
-    const ip = getClientIp(req);
+    const ip = clientIp(req);
     const cutoff = new Date(Date.now() - AI_WINDOW_MS).toISOString();
     const result = await db.execute({
       sql: "SELECT COUNT(*) as count FROM ai_usage_log WHERE user_id = ? AND called_at > ?",
@@ -49,8 +41,6 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const promptPath = path.join(process.cwd(), "public/prompts/char-recognize.md");
-  const template = await readFile(promptPath, "utf-8");
   const prompt = template.replace("{{stroke_data}}", strokeData);
 
   const upstream = await fetch(AI_API_URL, {

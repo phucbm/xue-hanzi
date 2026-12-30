@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { after } from "next/server";
-import { readFile } from "fs/promises";
-import path from "path";
 import { db } from "@/lib/turso";
+import { clientIp } from "@/lib/clientIp";
+import template from "../../../../../public/prompts/word-analysis.md";
 import { IP_DAILY_LIMIT, AI_WINDOW_MS } from "@/lib/aiConstants";
 import { isAllowedModel, isPaidModel, getDefaultModel } from "@/lib/aiModels";
 import { isAuthedRequest } from "@/lib/session";
@@ -12,14 +12,6 @@ import { langfuseSpanProcessor } from "@/instrumentation";
 
 const AI_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-
-function getClientIp(req: NextRequest): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    req.headers.get("x-real-ip") ??
-    "unknown"
-  );
-}
 
 function extractTextFromSseChunk(chunk: string): string {
   let text = "";
@@ -39,7 +31,7 @@ function extractTextFromSseChunk(chunk: string): string {
 }
 
 const handler = async (req: NextRequest) => {
-  const ip = getClientIp(req);
+  const ip = clientIp(req);
   const body = await req.json();
   const requestedModel = body.modelId as string | undefined;
   const authed = isAuthedRequest(req);
@@ -107,8 +99,6 @@ const handleStream = async (
     });
   }
 
-  const templatePath = path.join(process.cwd(), "public/prompts/word-analysis.md");
-  const template = await readFile(templatePath, "utf-8");
   const tradLine = trad && trad !== simp ? `\n- Traditional: ${trad}` : "";
   const recentWordsBlock =
     Array.isArray(recentWords) && recentWords.length > 0

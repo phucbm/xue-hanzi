@@ -14,5 +14,6 @@
   ],
   // Dictionary routes: per visitor address (src/lib/dictRoute.ts)
   "ratelimits": [{ "name": "DICT_LIMIT", "namespace_id": "3022", "simple": { "limit": 120, "period": 60 } }],
+  "vars": { "APP_ENV": "production" },
   "observability": { "enabled": true }
 }
