@@ -1,7 +1,6 @@
 "use server";
 
 import { appDb } from "@/lib/appDb";
-import { GUEST_USER_ID } from "@/lib/aiConstants";
 
 export interface AiExplanation {
   simp: string;
@@ -31,27 +30,3 @@ export async function getAiExplanation(simp: string): Promise<AiExplanation | nu
   });
   return latest.rows[0] ? toExplanation(latest.rows[0] as Record<string, unknown>) : null;
 }
-
-export async function saveAiExplanation(
-  simp: string,
-  content: string,
-  model: string
-): Promise<void> {
-  const db = appDb();
-  if (!db) return;
-
-  const now = new Date().toISOString();
-
-  await db.execute({
-    sql: `
-      INSERT INTO ai_explanations (simp, user_id, content, model, generated_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(simp, user_id) DO UPDATE SET
-        content      = excluded.content,
-        model        = excluded.model,
-        generated_at = excluded.generated_at
-    `,
-    args: [simp, GUEST_USER_ID, content, model, now],
-  });
-}
-

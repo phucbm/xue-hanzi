@@ -9,6 +9,12 @@ import { isAuthedRequest } from "@/lib/session";
 import { observe, propagateAttributes, setActiveTraceIO, LangfuseOtelSpanAttributes } from "@langfuse/tracing";
 import { context, trace } from "@opentelemetry/api";
 import { langfuseSpanProcessor } from "@/instrumentation";
+import { wordEntries } from "@/core/server-dictionary";
+import { wordKey } from "@/core/types";
+import { dictDb } from "@/lib/dictDb";
+import { cut } from "@/lib/dictRoute";
+import { buildDictContext } from "@/lib/dictContext";
+import { saveAiExplanation } from "@/lib/saveAiExplanation";
 
 const AI_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
@@ -71,13 +77,21 @@ const handleStream = async (
     return new Response("AI chưa được cấu hình.", { status: 503 });
   }
 
-  const simp = body.simp as string | undefined;
-  const trad = body.trad as string | undefined;
-  const dictContext = body.dictContext as string | undefined;
-  const recentWords = body.recentWords as string[] | undefined;
-  if (!simp || typeof simp !== "string") {
+  // The answer is saved for everyone, so the prompt holds nothing a caller wrote: the word must be in the dictionary,
+  // its facts are read here, and recent words are Chinese words only.
+  const sent = body.word ?? body.simp; // `simp`: a page opened before 3.1.1
+  const word = typeof sent === "string" ? cut(sent.trim()) : "";
+  if (!word) {
     return new Response("Dữ liệu không hợp lệ.", { status: 400 });
   }
+  const entry = (await wordEntries(dictDb(), word)).find((e) => wordKey(e) === word);
+  if (!entry) {
+    return new Response("Từ này không có trong từ điển.", { status: 400 });
+  }
+  const { simp, trad } = entry;
+  const recentWords = (Array.isArray(body.recentWords) ? body.recentWords : []).filter(
+    (w): w is string => typeof w === "string" && /^\p{Script=Han}{1,12}$/u.test(w)
+  );
 
 
   const db = appDb();
@@ -102,14 +116,14 @@ const handleStream = async (
 
   const tradLine = trad && trad !== simp ? `\n- Traditional: ${trad}` : "";
   const recentWordsBlock =
-    Array.isArray(recentWords) && recentWords.length > 0
-      ? `Người dùng đã tra cứu các từ này gần đây: ${(recentWords as string[]).filter((w) => w !== simp).slice(0, 15).join(", ")}\nNếu tự nhiên và không gượng, ưu tiên dùng trong câu ví dụ. Không bắt buộc.`
+    recentWords.length > 0
+      ? `Người dùng đã tra cứu các từ này gần đây: ${recentWords.filter((w) => w !== simp).slice(0, 15).join(", ")}\nNếu tự nhiên và không gượng, ưu tiên dùng trong câu ví dụ. Không bắt buộc.`
       : "";
   const prompt = template
     .replace(/\{\{simp\}\}/g, simp)
-    .replace(/\{\{trad\}\}/g, trad ?? simp)
+    .replace(/\{\{trad\}\}/g, trad || simp)
     .replace(/\{\{trad_line\}\}/g, tradLine)
-    .replace(/\{\{dict_context\}\}/g, dictContext && typeof dictContext === "string" ? dictContext : "(không có dữ liệu từ điển)")
+    .replace(/\{\{dict_context\}\}/g, () => buildDictContext(entry))
     .replace(/\{\{recent_words\}\}/g, recentWordsBlock);
 
   // mark as generation so Langfuse populates model column
@@ -157,10 +171,18 @@ const handleStream = async (
         rootSpan?.end();
       });
     }
+    return raw;
   })();
 
   after(async () => {
-    await capturePromise;
+    const raw = await capturePromise;
+    const content = extractTextFromSseChunk(raw);
+    // Only a finished answer is kept
+    if (db && content && /"finish_reason":\s*"stop"/.test(raw)) {
+      await saveAiExplanation(db, { simp, content, model: resolvedModel, replace: authed }).catch((e) =>
+        console.error("Saving the AI answer failed:", e instanceof Error ? e.message : String(e))
+      );
+    }
     await langfuseSpanProcessor.forceFlush();
   });
 

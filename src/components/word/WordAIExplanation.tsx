@@ -14,12 +14,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { streamWordAnalysis, type StreamUsage } from "@/lib/openrouter";
-import {
-  getAiExplanation,
-  saveAiExplanation,
-  type AiExplanation,
-} from "@/app/actions/aiExplanation";
-import type { WordEntry } from "@/core/types";
+import { getAiExplanation, type AiExplanation } from "@/app/actions/aiExplanation";
+import { wordKey, type WordEntry } from "@/core/types";
+import { buildDictContext } from "@/lib/dictContext";
 import { trackAiCall } from "@/core/pwa";
 import { Check, ChevronDown, Copy, ExternalLink, Loader2, Sparkles } from "lucide-react";
 import { IconAlertTriangle } from "@tabler/icons-react";
@@ -27,6 +24,7 @@ import { MovingBorder } from "@/components/phucbm/moving-border";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AI_MODELS, getDefaultModel, getModelById, calcCost, type AiModel } from "@/lib/aiModels";
 import { isLoggedIn as loggedInHint } from "@/lib/passphrase";
+import { GUEST_USER_ID } from "@/lib/aiConstants";
 
 const AI_MODEL_STORAGE_KEY = "hch_selected_ai_model";
 const AI_MODEL_ERRORS_KEY = "hch_ai_model_errors";
@@ -66,28 +64,6 @@ function clearModelError(modelId: string) {
 }
 
 let _promptTemplate: string | null = null;
-
-function buildDictContext(entry: WordEntry): string {
-  const lines: string[] = [];
-  lines.push(`Chữ/từ: ${entry.simp}${entry.trad !== entry.simp ? ` / ${entry.trad}` : ""}`);
-  lines.push(`Bính âm: ${entry.pinyin}`);
-  if (entry.sinoVietnamese) lines.push(`Hán Việt: ${entry.sinoVietnamese}`);
-  if (entry.statistics.hskLevel) lines.push(`HSK: ${entry.statistics.hskLevel}`);
-  if (entry.definitionVi) lines.push(`Nghĩa tiếng Việt: ${entry.definitionVi}`);
-  if (entry.definitionsEn.length > 0) lines.push(`Nghĩa tiếng Anh: ${entry.definitionsEn.join("; ")}`);
-  if (entry.etymology) {
-    const typeLabel = (t: string) => t === "meaning" ? "nghĩa" : t === "sound" ? "gợi âm" : "không rõ";
-    if (entry.etymology.notes) lines.push(`Ghi chú nguồn gốc: ${entry.etymology.notes}`);
-    if (entry.etymology.components.length > 0) {
-      lines.push("Thành phần:");
-      for (const c of entry.etymology.components) {
-        const sv = c.sinoVietnamese ? ` / Hán Việt: ${c.sinoVietnamese}` : "";
-        lines.push(`  - ${c.char} (${typeLabel(c.type)}): ${c.definition} [${c.pinyin}]${sv}`);
-      }
-    }
-  }
-  return lines.join("\n");
-}
 
 async function buildPrompt(simp: string, trad?: string, dictContext?: string, recentWords?: string[]): Promise<string> {
   if (!_promptTemplate) {
@@ -222,7 +198,7 @@ export function WordAIExplanation({ simp, trad, wordEntry, recentWords }: WordAI
     setLastUsage(null);
 
     try {
-      const { model: aiModel, stream, usage } = await streamWordAnalysis(simp, trad, dictContext, recentWords, selectedModel.id);
+      const { model: aiModel, stream, usage } = await streamWordAnalysis(wordEntry ? wordKey(wordEntry) : simp, recentWords, selectedModel.id);
       setStatus("streaming");
 
       let full = "";
@@ -234,14 +210,13 @@ export function WordAIExplanation({ simp, trad, wordEntry, recentWords }: WordAI
       const u = await usage;
       if (u) setLastUsage(u);
 
-      await saveAiExplanation(simp, full, aiModel);
       void trackAiCall();
 
       clearModelError(selectedModel.id);
       setModelErrors(getModelErrors());
 
-      const fresh = await getAiExplanation(simp);
-      setCached(fresh);
+      // The server saves the answer itself (api/ai/stream)
+      setCached({ simp, userId: GUEST_USER_ID, content: full, model: aiModel, generatedAt: new Date().toISOString() });
 
       setStatus("done");
       setStreamContent("");

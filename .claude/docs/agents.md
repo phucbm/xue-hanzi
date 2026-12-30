@@ -6,10 +6,12 @@
 - Stream: SSE, temperature: 0, max_tokens: 16384
 
 ## Entry point
-`src/lib/openrouter.ts` — `streamWordAnalysis(simp, trad?, dictContext?, recentWords?, modelId?)` returns the model, an `AsyncGenerator<string>` and the usage, proxied via `POST /api/ai/stream`. Paid models need the owner's login: the route checks the session cookie (`src/lib/session.ts`), sent with the same-origin request.
+`src/lib/openrouter.ts` — `streamWordAnalysis(word, recentWords?, modelId?)` returns the model, an `AsyncGenerator<string>` and the usage, proxied via `POST /api/ai/stream`. Paid models need the owner's login: the route checks the session cookie (`src/lib/session.ts`), sent with the same-origin request.
 
 Prompt template `public/prompts/word-analysis.md`, imported as text at build time.
 Placeholders: `{{simp}}`, `{{trad}}`, `{{trad_line}}`, `{{dict_context}}`, `{{recent_words}}`
+
+The route builds the whole prompt itself: the word must be in the dictionary (400 otherwise), its facts come from D1 (`src/lib/dictContext.ts`), and recent words are kept only when they are Chinese words. It then saves the finished answer in `ai_explanations` (`src/lib/saveAiExplanation.ts`). No action or route takes an answer from the browser, because the cache is shown to everyone. A visitor's answer never replaces a saved one; the owner's does.
 
 ## Model selection
 `src/lib/aiModels.ts` — list of allowed OpenRouter models, free and paid. Client sends `modelId`; server validates via `isAllowedModel()`.

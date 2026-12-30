@@ -4,9 +4,7 @@ export type StreamUsage = {
 };
 
 export async function streamWordAnalysis(
-    simp: string,
-    trad?: string,
-    dictContext?: string,
+    word: string,
     recentWords?: string[],
     modelId?: string,
 ): Promise<{ model: string; stream: AsyncGenerator<string>; usage: Promise<StreamUsage | null> }> {
@@ -15,7 +13,7 @@ export async function streamWordAnalysis(
     const res = await fetch("/api/ai/stream", {
         method: "POST",
         headers,
-        body: JSON.stringify({ simp, trad, dictContext, recentWords, modelId }),
+        body: JSON.stringify({ word, recentWords, modelId }),
     });
 
     if (!res.ok) {
