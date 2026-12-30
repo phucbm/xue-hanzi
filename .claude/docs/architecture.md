@@ -54,6 +54,16 @@ The last Vercel deployment (before the move) is kept, and `vercel.json` stops Ve
 3. Put `main` back to the tree before merge `c60b64a` in a new commit, keeping `vercel.json`, and push. The study repo must then read the dictionary from `public/data/dictionary.json` again.
 4. Dump D1 (`npm run db:dump`) before anything else is done with the data.
 
+## The private book (optional)
+
+For the logged-in owner, a word page shows one more entry, from a private dictionary, and the search finds words by Vietnamese meaning. It lives in another Worker of the owner's, reached through the service binding `BOOK` (`wrangler.jsonc`): a call from Worker to Worker, with no key and no public address. It is optional: without the binding the routes answer 503 and the page shows nothing of it, so a clone only has to remove that line of `wrangler.jsonc`. `next dev` never has it.
+
+- `src/lib/book.ts` is the only file that touches the binding (5 s limit a call).
+- Routes `src/app/api/book/`: `GET word?q=`, `GET meaning?q=`, `GET scan?id=` (a redirect to a picture link good for 10 minutes). Each checks, in this order: the owner's login (401), the binding (503), the input (400), then calls. Every answer is `Cache-Control: private, no-store`.
+- `src/components/word/BookEntry.tsx` asks for itself and keeps the answer there: it never joins `WordEntry`, so it can't reach the AI prompt, the raw-data dialog or a cache.
+- The book is under copyright and this repo is public: none of its text goes into the repo, tests, logs, the app's databases, Langfuse, OpenRouter or the issue report. Tests use invented words. The name on screen comes from the book's own answer.
+- One word or one search at a time, as asked for: no list, no prefetch, no export.
+
 ## Data sources
 
 | File | Origin | Content |
@@ -119,6 +129,7 @@ components/
   search/
     search-dialog.tsx         — Cmd+K dialog: text input + Search button + handwriting pad
     WordRow.tsx               — generic row: simp + trad + pinyin + vi
+    BookMeanings.tsx          — the second group of results, by Vietnamese meaning (owner only)
   word/
     WordTabs                  — tab strip: compound word → one tab per char
     WordTabContent            — content for a single tab
@@ -127,6 +138,7 @@ components/
     EtymologySection          — component breakdown diagram
     RelatedSection            — topWords chip list
     DefinitionSection         — definitions list
+    BookEntry                 — the private book's entry, owner only ("The private book")
     WordAIExplanation         — AI explanation (OpenRouter, see agents.md)
     WordMaterialNote          — "Đã gặp ở": the owner's course lessons holding the word (material_words)
     AddToFlashcardsButton     — decks, exclude, mark hard, forget
