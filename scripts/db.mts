@@ -16,7 +16,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { bookmark, cells, insert, query, runStatements, schema, target } from "./d1.mts";
+import { bookmark, cells, inserts, queries, query, runStatements, schema, target } from "./d1.mts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const MIGRATIONS = path.join(ROOT, "db/migrations");
@@ -26,13 +26,13 @@ const DUMPS = path.join(ROOT, "db/dumps");
 export async function dump(label: string): Promise<{ file: string; rows: Record<string, number> }> {
   fs.mkdirSync(DUMPS, { recursive: true });
   const file = path.join(DUMPS, `${new Date().toISOString().replace(/[:.]/g, "-")}-d1${target === "--local" ? "-local" : ""}-${label}.sql`);
-  const { tables, others } = await schema(query);
+  const { tables, others } = await schema(query, queries);
   const out = ["PRAGMA defer_foreign_keys = true"];
   const rows: Record<string, number> = {};
   for (const t of tables) {
     const data = await cells(query, t);
     rows[t.name] = data.length;
-    out.push(t.sql, ...data.flatMap((r) => insert(t, r)));
+    out.push(t.sql, ...inserts(t, data));
   }
   out.push(...others);
   fs.writeFileSync(file, `${out.join(";\n")};\n`, { mode: 0o600 });
@@ -40,7 +40,7 @@ export async function dump(label: string): Promise<{ file: string; rows: Record<
 }
 
 export async function saveDump(label: string): Promise<void> {
-  const mark = bookmark();
+  const mark = await bookmark();
   if (mark) console.log(`  Time Travel bookmark ${mark}`);
   const d = await dump(label);
   console.log(`  dump ${d.file} (${Object.values(d.rows).reduce((a, b) => a + b, 0)} rows in ${Object.keys(d.rows).length} tables)`);
@@ -60,11 +60,11 @@ async function migrate(dry: boolean) {
   if (!pending.length) return console.log(`✓ up to date (${applied.size} applied)`);
   for (const f of pending) console.log(`${dry ? "pending" : "apply"}  ${f}`);
   if (dry) return;
-  if (!exists) runStatements([table]);
+  if (!exists) await runStatements([table]);
   for (const f of pending) {
     await saveDump(`before-${f.slice(0, -4)}`);
     const stmts = statements(fs.readFileSync(path.join(MIGRATIONS, f), "utf8"));
-    runStatements([...stmts, `INSERT INTO schema_migrations (version, name, applied_at) VALUES ('${f.slice(0, 3)}', '${f.slice(4, -4)}', '${new Date().toISOString()}')`]);
+    await runStatements([...stmts, `INSERT INTO schema_migrations (version, name, applied_at) VALUES ('${f.slice(0, 3)}', '${f.slice(4, -4)}', '${new Date().toISOString()}')`]);
     console.log(`✓ ${f} (${stmts.length} statements)`);
   }
 }
