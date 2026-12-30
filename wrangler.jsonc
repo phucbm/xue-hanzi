@@ -10,7 +10,9 @@
   "images": { "binding": "IMAGES" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "hieu-chu-han" }],
   "d1_databases": [
-    { "binding": "DICT", "database_name": "hieuchuhan", "database_id": "2b580206-fc59-4cb1-96e9-1bc1405a0d51" }
+    { "binding": "DICT", "database_name": "hieuchuhan", "database_id": "2b580206-fc59-4cb1-96e9-1bc1405a0d51" },
+    // The history, flashcards, AI cache and word index (src/lib/appDb.ts, db/migrations/)
+    { "binding": "APP_DB", "database_name": "hieuchuhan-app", "database_id": "95708062-893c-4981-8e73-f0d7629409a6" }
   ],
   // Dictionary routes: per visitor address (src/lib/dictRoute.ts)
   "ratelimits": [{ "name": "DICT_LIMIT", "namespace_id": "3022", "simple": { "limit": 120, "period": 60 } }],
