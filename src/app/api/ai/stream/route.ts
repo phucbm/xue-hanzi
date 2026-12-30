@@ -55,7 +55,7 @@ const handler = async (req: NextRequest) => {
   return propagateAttributes(
     {
       traceName: "word-analysis",
-      userId: process.env.HISTORY_PASSPHRASE,
+      userId: authed ? "owner" : "visitor",
       sessionId: `ip:${ip}`,
       tags: ["word-analysis"],
       metadata: { ip, model: resolvedModel },
