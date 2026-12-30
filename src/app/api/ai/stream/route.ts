@@ -158,7 +158,9 @@ const handleStream = async (
   })();
 
   after(async () => {
+    console.log("Langfuse after: waiting");
     await capturePromise;
+    console.log("Langfuse after: flushing");
     await langfuseSpanProcessor.forceFlush();
   });
 
