@@ -2,7 +2,7 @@
 
 ## What the app does
 
-Từ điển offline Trung - Hán Việt, phân tích chữ Hán, bộ thủ. The user types a Chinese word or pinyin; the app returns:
+Từ điển Trung - Hán Việt, phân tích chữ Hán, bộ thủ. The user types a Chinese word or pinyin; the app returns:
 - Vietnamese meaning (from CVDICT)
 - Sino-Vietnamese reading (from Unicode Unihan kVietnamese)
 - English definitions, HSK level, frequency stats (from chinese-lexicon / CC-CEDICT)
@@ -18,25 +18,38 @@ Live at: **hieuchuhan.phucbm.com**
 |---|---|
 | Framework | Next.js 16 App Router, React 19, TypeScript strict |
 | Styling | Tailwind v4 (`@theme inline`), shadcn/ui components |
-| PWA | Serwist (`@serwist/next`) — service worker in `src/app/sw.ts` |
-| Data | The dictionary: static JSON `public/data/dictionary.json`. The owner's data (history, flashcards, AI cache and usage): Turso, schema in `db/migrations/` (`.claude/docs/database.md`) |
-| Server | Next.js server runtime on Vercel: API routes (`src/app/api/`) and server actions (`src/app/actions/`) |
+| PWA | `public/manifest.json` (installable); no service worker, nothing offline |
+| Data | The dictionary: D1 database `hieuchuhan`, loaded from `data/dictionary.json`. The owner's data (history, flashcards, AI cache and usage): Turso, schema in `db/migrations/` (`.claude/docs/database.md`) |
+| Server | Next.js server runtime on Cloudflare Workers (`@opennextjs/cloudflare`): API routes (`src/app/api/`) and server actions (`src/app/actions/`) |
 | Login | One owner, no accounts: the passphrase sets an httpOnly session cookie (`src/lib/session.ts`) |
-| Deploy | Vercel, on every push to `main` |
+| Deploy | GitHub Actions (`.github/workflows/deploy.yml`) on a push to `cloudflare` or `main` |
 
-## Key architectural decision: static dictionary
+## Key architectural decision: the dictionary in D1
 
-`chinese-lexicon` is a Node.js-only package (CommonJS `require`). So that search runs in the browser (and offline):
+The browser downloads no dictionary; it asks the server.
 
-1. **`scripts/build-dictionary.ts`** — run once locally to generate `public/data/dictionary.json` (28 MB, 116K entries enriched with CVDICT + kVietnamese). Committed to the repo.
-2. **`src/core/client-dictionary.ts`** — fetches the JSON lazily on first search, builds in-memory indices, implements `lookupWord()` and `getWordDetail()`.
-3. **`src/app/actions.ts`** — thin wrappers around `client-dictionary` with the same async signatures used throughout the app (`suggestWords`, `searchWords`, `getWordEntries`).
+1. **`scripts/build-dictionary.ts`** — run by hand to generate `data/dictionary.json` (116K words from `chinese-lexicon` enriched with CVDICT + kVietnamese). Committed to the repo. `chinese-lexicon` is a dev dependency: nothing the app builds imports it.
+2. **`scripts/dict-load.mts`** — loads that file into the D1 table `words` (a new table, counts compared, then renamed). `dict_meta` keeps the file's SHA-256, so an unchanged file is skipped. `--local` loads the database `next dev` uses.
+3. **`src/core/server-dictionary.ts`** — search (one SQL query, ranked by boost × relevance), word pages, list lookups and HSK levels. Every nested key is fetched in one query.
+4. **Routes** `src/app/api/dict/`: `GET search?q=` (20 results), `GET word?q=` (a word page's entries), `POST words` (up to 500 exact lookups). Queries are cut at 40 characters and limited to 120 requests a minute per address; the GETs are cached a day in the browser.
+5. **`src/app/actions.ts`** — plain `fetch` calls to those routes (`searchWords`, `suggestWords`, `getWordEntries`, `getListEntries`, `getRowEntries`).
+
+A search reads every row (about 0.1–0.2 s in D1), and D1 runs one query at a time per database. `npx tsx scripts/dict-parity.mts` compares the results with the browser dictionary this replaced.
+
+## Cloudflare
+
+- `wrangler.jsonc`: bindings `DICT` (D1), `DICT_LIMIT` (rate limit), `IMAGES`, `ASSETS`; `APP_ENV` names the service in Langfuse. `open-next.config.ts` has no incremental cache (no ISR).
+- The Worker is built **only on GitHub**, never on a developer's machine: the adapter can copy `.env` files into its output.
+- Runtime secrets are Worker secrets (`wrangler secret put`): `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `HISTORY_PASSPHRASE`, `OPENROUTER_API_KEY`, `DISCORD_WEBHOOK_URL`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_BASE_URL`. GitHub holds `CLOUDFLARE_API_TOKEN`, the variable `CLOUDFLARE_ACCOUNT_ID` and, for the build, `NEXT_PUBLIC_COUNTERAPI_KEY`.
+- Turso (`@libsql/client/web`) and Langfuse are given the platform's `fetch` (`src/lib/turso.ts`, `src/lib/langfuseExporter.ts`): their Node transports don't work on Workers.
+- No disk: the prompts in `public/prompts/` are imported as text (turbopack rule in `next.config.ts`). The visitor's address is `cf-connecting-ip`.
+- The `workers.dev` address answers with `X-Robots-Tag: noindex` (`next.config.ts`, `public/_headers`).
 
 ## Data sources
 
 | File | Origin | Content |
 |---|---|---|
-| `public/data/dictionary.json` | Built by `scripts/build-dictionary.ts` | All entries: simp/trad, pinyin, EN defs, VI meaning, Sino-Viet, etymology, stats |
+| `data/dictionary.json` | Built by `scripts/build-dictionary.ts` | All entries: simp/trad, pinyin, EN defs, VI meaning, Sino-Viet, etymology, stats |
 | `src/data/cvdict.json` | Parsed from `CVDICT.u8` by `scripts/parse-cvdict.ts` | Vietnamese meanings, keyed by simplified char |
 | `src/data/kVietnamese.json` | Unicode Unihan 12.1 | Sino-Vietnamese readings, keyed by char |
 | `node_modules/chinese-lexicon` | CC-CEDICT + Outlier Linguistics | EN defs, pinyin, etymology, HSK, frequency |
@@ -83,10 +96,9 @@ RightSheet: slides from right
 
 ```
 app/
-  layout.tsx                  — fonts, metadata (version in title), SwAutoUpdate
+  layout.tsx                  — fonts, metadata (version in title)
   page.tsx                    — all state lives here; openWord() is the single navigation handler
-  actions.ts                  — searchWords / suggestWords / getWordEntries (async, client-side)
-  sw.ts                       — Serwist service worker (skipWaiting + clientsClaim → silent auto-update)
+  actions.ts                  — searchWords / suggestWords / getWordEntries (fetch the dictionary routes)
 
 components/
   layout/
@@ -114,8 +126,7 @@ components/
   HandwritingPad.tsx          — canvas for drawing; Pointer Events; Undo + Clear buttons
 
 core/
-  client-dictionary.ts        — lazy-load dictionary.json, search + lookup
-  dictionary.ts               — server-side version (not used at runtime, kept for reference)
+  server-dictionary.ts        — search + lookup on D1
   segmenter.ts                — isCompound(), segmentWord() — splits compounds into chars
   handwriting.ts              — HandwritingRecognizer: Web Worker lifecycle for hanzi_lookup WASM
   types.ts                    — WordEntry, WordSummary, ViewedWord, etc.
@@ -134,9 +145,6 @@ Summary: user opens SearchDialog (Cmd+K or button) → types or draws → clicks
 
 `openWord(simp)` → `addWordEntry()` (useHistory) → localStorage, and when logged in `PUT /api/history/<id>` → Turso `user_history` (one row per word or search, last time and count). Logged in, a viewed word also becomes a flashcard (`upsertFlashcardOnView`, `.claude/docs/flashcards.md`).
 
-## PWA / offline
+## PWA
 
-- Service worker pre-caches all static assets at install time (Serwist precache)
-- `dictionary.json` cached with CacheFirst strategy after first load
-- hanzi-writer stroke data (CDN) cached with StaleWhileRevalidate
-- On new deploy: new SW skips waiting, claims clients, `controllerchange` fires → `SwAutoUpdate` calls `window.location.reload()` — silent, automatic
+The app is installable (`public/manifest.json`) and needs the network. `public/sw.js` only removes the service worker an older build installed: it deletes every cache, unregisters itself and reloads the open pages once. The app never registers it.

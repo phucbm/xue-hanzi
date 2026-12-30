@@ -48,15 +48,21 @@ Installable as a PWA.
 
 ```bash
 npm install
+npm run dict:load -- --local   # once: the dictionary into the local D1 database
 npm run dev
 ```
 
-The dictionary data (`public/data/dictionary.json`) is pre-built and committed. Only regenerate it if the source data changes:
+The dictionary data (`data/dictionary.json`) is pre-built and committed. Only regenerate it if the source data changes:
 
 ```bash
 npm run build:dict
+npm run dict:load -- --local
 ```
+
+## Deploy
+
+The app runs on Cloudflare Workers, with the dictionary in D1. A push to `cloudflare` or `main` runs `.github/workflows/deploy.yml`: typecheck, build, load the dictionary if it changed, deploy, health check. Don't build the Worker on your own machine.
 
 ---
 
-For codebase details — component structure, data flow, layout, PWA behaviour — see [ARCHITECTURE.md](./ARCHITECTURE.md).
+For codebase details (component structure, data flow, layout) see [.claude/docs/architecture.md](./.claude/docs/architecture.md).

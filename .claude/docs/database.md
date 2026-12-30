@@ -1,6 +1,10 @@
-# Database (Turso)
+# Databases
 
-One libSQL database on Turso, reached with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (`.env.local`, Vercel). `src/lib/turso.ts` only opens the client; nothing creates or changes the schema at run time.
+The dictionary is a read-only D1 database (`hieuchuhan`, table `words`), filled by `scripts/dict-load.mts` from `data/dictionary.json`; see `.claude/docs/architecture.md`. Everything else is in Turso.
+
+## Turso
+
+One libSQL database on Turso, reached with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (`.env.local`, Worker secrets). `src/lib/turso.ts` only opens the client; nothing creates or changes the schema at run time.
 
 ## Migrations
 
