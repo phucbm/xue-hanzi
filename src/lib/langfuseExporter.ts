@@ -14,6 +14,7 @@ export function langfuseExporter(): SpanExporter {
 
   return {
     export(spans, done) {
+      console.log("Langfuse export called", spans.length);
       const body = JsonTraceSerializer.serializeRequest(spans);
       fetch(url, {
         method: "POST",
@@ -23,6 +24,7 @@ export function langfuseExporter(): SpanExporter {
       })
         .then(async (res) => {
           if (!res.ok) throw new Error(`Langfuse ${res.status}: ${await res.text()}`);
+          console.log("Langfuse export ok", spans.length, spans[0]?.startTime?.[0], (await res.text()).slice(0, 200));
           done({ code: SUCCESS });
         })
         .catch((error) => {
