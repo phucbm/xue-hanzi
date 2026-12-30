@@ -141,17 +141,18 @@ const handleStream = async (
   const capturePromise = (async () => {
     const reader = captureStream.getReader();
     const decoder = new TextDecoder();
-    let fullText = "";
+    // Parsed once, whole: a chunk can end in the middle of a line.
+    let raw = "";
     try {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        fullText += extractTextFromSseChunk(decoder.decode(value, { stream: true }));
+        raw += decoder.decode(value, { stream: true });
       }
     } finally {
       // set input+output together on root span to avoid partial overwrites
       context.with(rootCtx, () => {
-        setActiveTraceIO({ input: prompt, output: fullText });
+        setActiveTraceIO({ input: prompt, output: extractTextFromSseChunk(raw) });
         rootSpan?.end();
       });
     }
