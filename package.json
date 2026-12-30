@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "build:dict": "tsx scripts/build-dictionary.ts",
+    "dict:load": "tsx scripts/dict-load.mts",
     "backfill:flashcards": "tsx --env-file=.env.local scripts/backfill-flashcards.ts",
     "db:migrate": "tsx --env-file=.env.local scripts/db.mts migrate",
     "db:dump": "tsx --env-file=.env.local scripts/db.mts dump"
