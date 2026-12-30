@@ -2,7 +2,7 @@
 
 /**
  * StudySession — runs a flashcard review session entirely in memory.
- * Nothing is written to Turso until the queue empties (submitSession is the
+ * Nothing is written to the database until the queue empties (submitSession is the
  * one atomic write). Closing mid-session loses all progress by design.
  */
 

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/turso";
+import { appDb } from "@/lib/appDb";
 import { isAuthedRequest } from "@/lib/session";
 
 export async function PUT(
@@ -8,6 +8,7 @@ export async function PUT(
 ) {
   if (!isAuthedRequest(req))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const db = appDb();
   if (!db)
     return NextResponse.json({ error: "DB unavailable" }, { status: 503 });
   const { id } = await params;
@@ -33,6 +34,7 @@ export async function DELETE(
 ) {
   if (!isAuthedRequest(req))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const db = appDb();
   if (!db)
     return NextResponse.json({ error: "DB unavailable" }, { status: 503 });
   const { id } = await params;

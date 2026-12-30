@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { db } from "@/lib/turso";
+import { appDb } from "@/lib/appDb";
 import { isAuthedRequest } from "@/lib/session";
 import type { HistoryEntry } from "@/core/types";
 
 export async function GET(req: Request) {
   if (!isAuthedRequest(req))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const db = appDb();
   if (!db)
     return NextResponse.json({ error: "DB unavailable" }, { status: 503 });
   const result = await db.execute(
@@ -24,6 +25,7 @@ export async function GET(req: Request) {
 export async function DELETE(req: Request) {
   if (!isAuthedRequest(req))
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const db = appDb();
   if (!db)
     return NextResponse.json({ error: "DB unavailable" }, { status: 503 });
   await db.execute("DELETE FROM user_history");

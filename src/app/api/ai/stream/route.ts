@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { after } from "next/server";
-import { db } from "@/lib/turso";
+import { appDb } from "@/lib/appDb";
 import { clientIp } from "@/lib/clientIp";
 import template from "../../../../../public/prompts/word-analysis.md";
 import { IP_DAILY_LIMIT, AI_WINDOW_MS } from "@/lib/aiConstants";
@@ -80,6 +80,7 @@ const handleStream = async (
   }
 
 
+  const db = appDb();
   if (db && !authed) {
     const cutoff = new Date(Date.now() - AI_WINDOW_MS).toISOString();
     const result = await db.execute({

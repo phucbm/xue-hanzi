@@ -1,7 +1,7 @@
 /**
  * flashcard-engine.ts — pure domain logic for the flashcard feature.
  *
- * No I/O. Constructed once per request from rows already fetched from Turso
+ * No I/O. Constructed once per request from rows already fetched from the database
  * (see loadEngine() in src/app/actions/flashcards.ts), then every derived
  * view — deck list, deck contents, dashboard metrics — is a method here.
  * Adding a new metric later means adding a method to this class, not a new

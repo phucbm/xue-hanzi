@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { db } from "@/lib/turso";
+import { appDb } from "@/lib/appDb";
 import { clientIp } from "@/lib/clientIp";
 import template from "../../../../../public/prompts/char-recognize.md";
 import { IP_DAILY_LIMIT, AI_WINDOW_MS } from "@/lib/aiConstants";
@@ -21,6 +21,7 @@ export async function POST(req: NextRequest) {
   }
 
 
+  const db = appDb();
   if (db) {
     const ip = clientIp(req);
     const cutoff = new Date(Date.now() - AI_WINDOW_MS).toISOString();

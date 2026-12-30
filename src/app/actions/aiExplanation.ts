@@ -1,6 +1,6 @@
 "use server";
 
-import { db } from "@/lib/turso";
+import { appDb } from "@/lib/appDb";
 import { GUEST_USER_ID } from "@/lib/aiConstants";
 
 export interface AiExplanation {
@@ -9,10 +9,6 @@ export interface AiExplanation {
   content: string;
   model: string;
   generatedAt: string;
-}
-
-async function ready(): Promise<boolean> {
-  return db != null;
 }
 
 function toExplanation(row: Record<string, unknown>): AiExplanation {
@@ -26,9 +22,10 @@ function toExplanation(row: Record<string, unknown>): AiExplanation {
 }
 
 export async function getAiExplanation(simp: string): Promise<AiExplanation | null> {
-  if (!(await ready())) return null;
+  const db = appDb();
+  if (!db) return null;
 
-  const latest = await db!.execute({
+  const latest = await db.execute({
     sql: "SELECT * FROM ai_explanations WHERE simp = ? ORDER BY generated_at DESC LIMIT 1",
     args: [simp],
   });
@@ -40,11 +37,12 @@ export async function saveAiExplanation(
   content: string,
   model: string
 ): Promise<void> {
-  if (!(await ready())) return;
+  const db = appDb();
+  if (!db) return;
 
   const now = new Date().toISOString();
 
-  await db!.execute({
+  await db.execute({
     sql: `
       INSERT INTO ai_explanations (simp, user_id, content, model, generated_at)
       VALUES (?, ?, ?, ?, ?)
