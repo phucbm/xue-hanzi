@@ -1,8 +1,8 @@
 import { NextRequest } from "next/server";
 import { after } from "next/server";
-import { readFile } from "fs/promises";
-import path from "path";
-import { db } from "@/lib/turso";
+import { appDb } from "@/lib/appDb";
+import { clientIp } from "@/lib/clientIp";
+import template from "../../../../../public/prompts/word-analysis.md";
 import { IP_DAILY_LIMIT, AI_WINDOW_MS } from "@/lib/aiConstants";
 import { isAllowedModel, isPaidModel, getDefaultModel } from "@/lib/aiModels";
 import { isAuthedRequest } from "@/lib/session";
@@ -12,14 +12,6 @@ import { langfuseSpanProcessor } from "@/instrumentation";
 
 const AI_API_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-
-function getClientIp(req: NextRequest): string {
-  return (
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    req.headers.get("x-real-ip") ??
-    "unknown"
-  );
-}
 
 function extractTextFromSseChunk(chunk: string): string {
   let text = "";
@@ -39,14 +31,14 @@ function extractTextFromSseChunk(chunk: string): string {
 }
 
 const handler = async (req: NextRequest) => {
-  const ip = getClientIp(req);
+  const ip = clientIp(req);
   const body = await req.json();
   const requestedModel = body.modelId as string | undefined;
   const authed = isAuthedRequest(req);
   if (isPaidModel(requestedModel) && !authed) {
     return new Response("Cần đăng nhập để dùng model trả phí.", { status: 401 });
   }
-  const resolvedModel = (isAllowedModel(requestedModel) ? requestedModel : null) ?? getDefaultModel().id;
+  const resolvedModel = (isAllowedModel(requestedModel) ? requestedModel : null) ?? getDefaultModel(authed).id;
 
   // capture observe()'s root span BEFORE propagateAttributes nests further
   const rootCtx = context.active();
@@ -88,6 +80,7 @@ const handleStream = async (
   }
 
 
+  const db = appDb();
   if (db && !authed) {
     const cutoff = new Date(Date.now() - AI_WINDOW_MS).toISOString();
     const result = await db.execute({
@@ -107,8 +100,6 @@ const handleStream = async (
     });
   }
 
-  const templatePath = path.join(process.cwd(), "public/prompts/word-analysis.md");
-  const template = await readFile(templatePath, "utf-8");
   const tradLine = trad && trad !== simp ? `\n- Traditional: ${trad}` : "";
   const recentWordsBlock =
     Array.isArray(recentWords) && recentWords.length > 0
@@ -151,17 +142,18 @@ const handleStream = async (
   const capturePromise = (async () => {
     const reader = captureStream.getReader();
     const decoder = new TextDecoder();
-    let fullText = "";
+    // Parsed once, whole: a chunk can end in the middle of a line.
+    let raw = "";
     try {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        fullText += extractTextFromSseChunk(decoder.decode(value, { stream: true }));
+        raw += decoder.decode(value, { stream: true });
       }
     } finally {
       // set input+output together on root span to avoid partial overwrites
       context.with(rootCtx, () => {
-        setActiveTraceIO({ input: prompt, output: fullText });
+        setActiveTraceIO({ input: prompt, output: extractTextFromSseChunk(raw) });
         rootSpan?.end();
       });
     }

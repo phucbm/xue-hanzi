@@ -7,6 +7,7 @@ import {getWordEntries} from "@/app/actions";
 import {upsertFlashcardOnView, getSystemMetrics} from "@/app/actions/flashcards";
 import {useHistory} from "@/hooks/useHistory";
 import {type WordEntry, wordKey} from "@/core/types";
+import {toast} from "sonner";
 import type {SystemMetrics} from "@/core/flashcard-engine";
 
 export default function HomePage() {
@@ -37,12 +38,22 @@ export default function HomePage() {
   }, [loggedIn]);
 
   const lastOpenedTabRef = useRef<string | null>(null);
+  /** Only the word opened last is shown, whichever answer comes first. */
+  const openRequestRef = useRef(0);
 
   const openWord = useCallback(
     (simp: string, preferredTab?: string) => {
       if (!simp.trim()) return;
+      const request = ++openRequestRef.current;
       startDetailTransition(async () => {
-        const result = await getWordEntries(simp);
+        let result: WordEntry[];
+        try {
+          result = await getWordEntries(simp);
+        } catch (e) {
+          toast.error(e instanceof Error ? e.message : String(e));
+          return;
+        }
+        if (request !== openRequestRef.current) return;
         setEntries(result);
         if (result[0]) {
           const key = preferredTab ?? wordKey(result[0]);
@@ -83,6 +94,7 @@ export default function HomePage() {
   }, [activeTab, addWordEntry]);
 
   const handleHome = useCallback(() => {
+    openRequestRef.current++;
     setEntries([]);
     setActiveTab(undefined);
     window.history.replaceState(null, "", "/");

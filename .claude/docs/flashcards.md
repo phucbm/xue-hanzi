@@ -6,7 +6,7 @@ pattern as the rest of the app (see root `CLAUDE.md`). Long-term/deep-use tool
 (university Chinese study), not a casual toy — the schema and algorithm favor
 correctness over minimalism.
 
-## Data model (Turso)
+## Data model (D1)
 
 Defined in `db/migrations/` (see `.claude/docs/database.md`).
 
@@ -60,11 +60,10 @@ CREATE TABLE flashcard_review_log (
 );
 ```
 
-Note: this app doesn't run with `PRAGMA foreign_keys = ON`, so the `ON DELETE
-CASCADE`/`SET NULL` above are documentation of intent, not enforced by
-SQLite — every delete path (`forgetWord`, `deleteDeck`) does the cascading
-explicitly in application code. Don't rely on the FK alone if you add a new
-delete path; check what else references the row first.
+Note: D1 always enforces foreign keys, so `ON DELETE CASCADE`/`SET NULL` above
+happen, and a row that points at nothing is refused. The delete paths
+(`forgetWord`, `deleteDeck`, `deleteSession`) still do the same explicitly, in
+one batch. A new delete path: check what else references the row first.
 
 `flashcard_sessions.deck_id` is only set for manual decks; auto decks (e.g.
 `hsk:3`) don't have a row anywhere, so their sessions are identified by
@@ -130,7 +129,7 @@ full cycle before the user sees them.
 `leech`. Every auto/manual deck implicitly filters `excluded_at IS NULL`.
 
 - **HSK buckets**: level comes from `chinese-lexicon`'s algorithmic difficulty
-  tier (`getEntries(simp)[0].statistics.hskLevel`), **not a curated official
+  tier (as stored in the D1 dictionary, `hskLevels()` in `server-dictionary.ts`), **not a curated official
   exam word list** — it covers ~117K of 119K dictionary entries. Since decks
   only ever contain words the user explicitly saved, this doesn't matter for
   deck membership, but it does mean "% of HSK 3 mastered" is relative to this
@@ -491,7 +490,7 @@ it's re-fetched after every action (`refresh()`), not optimistically assumed.
 ## `FlashcardEngine` — the domain layer
 
 `src/core/flashcard-engine.ts` is a plain class, **no I/O**, constructed once
-per request from rows already fetched from Turso:
+per request from rows already fetched from the database:
 
 ```ts
 const engine = new FlashcardEngine(cards, decks, deckCards, sessions);
@@ -520,10 +519,9 @@ list, the deck-fluency color, and the dashboard.
 
 Two constants (`MASTERED_INTERVAL_DAYS`, `LEECH_LAPSE_THRESHOLD`) live in
 `src/core/flashcard-types.ts`, **not** in `flashcard-engine.ts`, on purpose:
-`flashcard-engine.ts` imports `chinese-lexicon` (Node-only) for HSK lookups,
-so anything imported by client components must come from `flashcard-types.ts`
-or `flashcard-streak.ts` instead — never from the engine file directly, or
-the client bundle breaks (`Module not found: Can't resolve 'fs'`).
+the engine is server code, so anything imported by client components must come
+from `flashcard-types.ts` or `flashcard-streak.ts` instead (types from the
+engine are fine).
 
 ## Mastery tiers (shared everywhere)
 
@@ -650,7 +648,7 @@ core/
   srs.ts                — pure SM-2 gradeCard()
   flashcard-types.ts     — shared types + MASTERED_INTERVAL_DAYS/LEECH_LAPSE_THRESHOLD
                            (client-safe: no chinese-lexicon dependency)
-  flashcard-engine.ts    — FlashcardEngine class (server-only: imports chinese-lexicon)
+  flashcard-engine.ts    — FlashcardEngine class (server side; HSK levels are passed in)
   flashcard-streak.ts    — computeStreak()/computeHeatmap() (client-safe, pure)
 
 app/actions/flashcards.ts — "use server" I/O layer: loadEngine() + CRUD

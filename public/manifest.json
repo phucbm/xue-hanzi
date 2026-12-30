@@ -1,7 +1,7 @@
 {
   "name": "Hiểu Chữ Hán",
   "short_name": "Hiểu Chữ Hán",
-  "description": "Từ điển offline Trung - Hán Việt, phân tích chữ Hán, bộ thủ.",
+  "description": "Từ điển Trung - Hán Việt, phân tích chữ Hán, bộ thủ.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",

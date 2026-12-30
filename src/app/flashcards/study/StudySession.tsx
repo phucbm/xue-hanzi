@@ -2,7 +2,7 @@
 
 /**
  * StudySession — runs a flashcard review session entirely in memory.
- * Nothing is written to Turso until the queue empties (submitSession is the
+ * Nothing is written to the database until the queue empties (submitSession is the
  * one atomic write). Closing mid-session loses all progress by design.
  */
 
@@ -72,6 +72,8 @@ export function StudySession({ deckId }: StudySessionProps) {
   const gradedRef = useRef<Map<string, SessionResult>>(new Map());
   const entryCacheRef = useRef<Map<string, WordEntry | null>>(new Map());
   const startedAtRef = useRef<string>("");
+  /** The word asked for last: a slower answer for an earlier one is only cached. */
+  const wantedRef = useRef("");
   const submittedRef = useRef(false);
 
   useEffect(() => {
@@ -111,8 +113,10 @@ export function StudySession({ deckId }: StudySessionProps) {
   }
 
   const loadCurrentEntry = useCallback(async (simp: string) => {
+    wantedRef.current = simp;
     if (entryCacheRef.current.has(simp)) {
       setCurrentEntry(entryCacheRef.current.get(simp) ?? null);
+      setLoadingEntry(false);
       return;
     }
     setLoadingEntry(true);
@@ -120,9 +124,11 @@ export function StudySession({ deckId }: StudySessionProps) {
       const entries = await getWordEntries(simp);
       const entry = entries[0] ?? null;
       entryCacheRef.current.set(simp, entry);
-      setCurrentEntry(entry);
+      if (wantedRef.current === simp) setCurrentEntry(entry);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
     } finally {
-      setLoadingEntry(false);
+      if (wantedRef.current === simp) setLoadingEntry(false);
     }
   }, []);
 

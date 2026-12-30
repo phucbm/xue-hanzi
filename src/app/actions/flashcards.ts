@@ -1,6 +1,8 @@
 "use server";
 
-import { db } from "@/lib/turso";
+import { appDb, type AppDb } from "@/lib/appDb";
+import { dictDb } from "@/lib/dictDb";
+import { hskLevels } from "@/core/server-dictionary";
 import { hasSession, requireSession } from "@/lib/session";
 import { GUEST_USER_ID } from "@/lib/aiConstants";
 import {
@@ -30,16 +32,16 @@ import {
  * sessions accumulate over months of use. */
 const SESSION_LOG_LIMIT = 500;
 
-/** Reads (and the auto-add on view): only for the owner's logged-in device, nothing otherwise — the word pages
- * and the home page are public and call these for every visitor. */
-async function ready(): Promise<boolean> {
-  return db != null && (await hasSession());
+/** Reads (and the auto-add on view): the database only for the owner's logged-in device, null otherwise — the word
+ * pages and the home page are public and call these for every visitor. */
+async function ready(): Promise<AppDb | null> {
+  return (await hasSession()) ? appDb() : null;
 }
 
 /** Writes: throw unless the owner is logged in on this device (src/lib/session.ts). */
-async function writable(): Promise<boolean> {
+async function writable(): Promise<AppDb | null> {
   await requireSession();
-  return db != null;
+  return appDb();
 }
 
 function toCard(row: Record<string, unknown>): FlashcardCard {
@@ -72,24 +74,25 @@ function toDeck(row: Record<string, unknown>): FlashcardDeck {
  * read-heavy action below goes through this — see FlashcardEngine for why
  * the aggregation/grouping logic lives there instead of here. */
 async function loadEngine(): Promise<FlashcardEngine | null> {
-  if (!(await ready())) return null;
+  const db = await ready();
+  if (!db) return null;
 
   const [cardsRes, decksRes, deckCardsRes, sessionsRes] = await Promise.all([
-    db!.execute({
+    db.execute({
       sql: "SELECT * FROM flashcard_cards WHERE user_id = ?",
       args: [GUEST_USER_ID],
     }),
-    db!.execute({
+    db.execute({
       sql: "SELECT * FROM flashcard_decks WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC",
       args: [GUEST_USER_ID],
     }),
-    db!.execute({
+    db.execute({
       sql: `SELECT dc.deck_id, dc.card_id FROM flashcard_deck_cards dc
             JOIN flashcard_decks d ON d.id = dc.deck_id
             WHERE d.user_id = ?`,
       args: [GUEST_USER_ID],
     }),
-    db!.execute({
+    db.execute({
       sql: `SELECT id, deck_id, deck_label, started_at, finished_at, total_words, passed_first_try, failed_first_try, total_attempts, ahead_of_schedule
             FROM flashcard_sessions WHERE user_id = ? ORDER BY finished_at DESC LIMIT ?`,
       args: [GUEST_USER_ID, SESSION_LOG_LIMIT],
@@ -118,14 +121,15 @@ async function loadEngine(): Promise<FlashcardEngine | null> {
     };
   });
 
-  return new FlashcardEngine(cards, decks, deckCards, sessions, await loadMaterial());
+  const [material, hsk] = await Promise.all([loadMaterial(db), hskLevels(dictDb(), cards.map((c) => c.simp))]);
+  return new FlashcardEngine(cards, decks, deckCards, sessions, material, hsk);
 }
 
 /** The study lessons' vocabulary from `material_words` (owned and rebuilt by the study repo, phucbm/ou-chinese-language
  * `pnpm db:material`; see .claude/docs/database.md). The app runs without it: no table → no course/lesson decks. */
-async function loadMaterial(simp?: string): Promise<MaterialLink[]> {
+async function loadMaterial(db: AppDb, simp?: string): Promise<MaterialLink[]> {
   try {
-    const res = await db!.execute({
+    const res = await db.execute({
       sql: `SELECT DISTINCT simp, course, course_name, lesson, lesson_title FROM material_words WHERE kind = 'vocab'${simp ? " AND simp = ?" : ""}`,
       args: simp ? [simp] : [],
     });
@@ -152,9 +156,10 @@ export interface WordMaterial {
 }
 
 export async function getWordMaterial(simp: string): Promise<WordMaterial[]> {
-  if (!(await ready())) return [];
+  const db = await ready();
+  if (!db) return [];
   try {
-    const res = await db!.execute({
+    const res = await db.execute({
       sql: "SELECT course, course_name, lesson, lesson_title, kind, sentence FROM material_words WHERE simp = ? ORDER BY course, lesson, kind DESC",
       args: [simp.trim()],
     });
@@ -192,11 +197,12 @@ function shuffle<T>(arr: T[]): T[] {
  * views: must never reset existing SM-2 state or silently un-exclude a
  * blacklisted word. */
 export async function upsertFlashcardOnView(simp: string): Promise<void> {
-  if (!(await ready())) return;
+  const db = await ready();
+  if (!db) return;
   const trimmed = simp.trim();
   if (!trimmed) return;
   const now = new Date().toISOString();
-  await db!.execute({
+  await db.execute({
     sql: `INSERT INTO flashcard_cards (id, user_id, simp, due_at, created_at)
           VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(user_id, simp) DO NOTHING`,
@@ -215,9 +221,10 @@ export interface WordFlashcardStatus {
 
 export async function getWordFlashcardStatus(simp: string): Promise<WordFlashcardStatus> {
   const empty: WordFlashcardStatus = { cardId: null, excluded: false, flaggedHard: false, deckIds: [] };
-  if (!(await ready())) return empty;
+  const db = await ready();
+  if (!db) return empty;
   const trimmed = simp.trim();
-  const cardRes = await db!.execute({
+  const cardRes = await db.execute({
     sql: "SELECT id, excluded_at, flagged_hard_at FROM flashcard_cards WHERE user_id = ? AND simp = ?",
     args: [GUEST_USER_ID, trimmed],
   });
@@ -225,7 +232,7 @@ export async function getWordFlashcardStatus(simp: string): Promise<WordFlashcar
   if (!row) return empty;
 
   const cardId = row.id as string;
-  const deckRes = await db!.execute({
+  const deckRes = await db.execute({
     sql: "SELECT deck_id FROM flashcard_deck_cards WHERE card_id = ?",
     args: [cardId],
   });
@@ -240,8 +247,9 @@ export async function getWordFlashcardStatus(simp: string): Promise<WordFlashcar
 // ── Manual deck CRUD ──────────────────────────────────────────────────────────
 
 export async function getManualDecks(): Promise<FlashcardDeck[]> {
-  if (!(await ready())) return [];
-  const result = await db!.execute({
+  const db = await ready();
+  if (!db) return [];
+  const result = await db.execute({
     sql: "SELECT * FROM flashcard_decks WHERE user_id = ? ORDER BY sort_order ASC, created_at ASC",
     args: [GUEST_USER_ID],
   });
@@ -249,8 +257,9 @@ export async function getManualDecks(): Promise<FlashcardDeck[]> {
 }
 
 export async function getDeck(deckId: string): Promise<FlashcardDeck | null> {
-  if (!(await ready())) return null;
-  const result = await db!.execute({
+  const db = await ready();
+  if (!db) return null;
+  const result = await db.execute({
     sql: "SELECT * FROM flashcard_decks WHERE id = ? AND user_id = ?",
     args: [deckId, GUEST_USER_ID],
   });
@@ -258,20 +267,21 @@ export async function getDeck(deckId: string): Promise<FlashcardDeck | null> {
 }
 
 export async function createDeck(title: string): Promise<FlashcardDeck | null> {
-  if (!(await writable())) return null;
+  const db = await writable();
+  if (!db) return null;
   const trimmed = title.trim();
   if (!trimmed) return null;
 
   const now = new Date().toISOString();
   const id = crypto.randomUUID();
 
-  const maxResult = await db!.execute({
+  const maxResult = await db.execute({
     sql: "SELECT MAX(sort_order) as max_order FROM flashcard_decks WHERE user_id = ?",
     args: [GUEST_USER_ID],
   });
   const maxOrder = ((maxResult.rows[0] as Record<string, unknown>).max_order as number | null) ?? -1;
 
-  await db!.execute({
+  await db.execute({
     sql: `INSERT INTO flashcard_decks (id, user_id, title, sort_order, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)`,
     args: [id, GUEST_USER_ID, trimmed, maxOrder + 1, now, now],
@@ -281,23 +291,24 @@ export async function createDeck(title: string): Promise<FlashcardDeck | null> {
 }
 
 export async function renameDeck(deckId: string, title: string): Promise<void> {
-  if (!(await writable())) return;
+  const db = await writable();
+  if (!db) return;
   const trimmed = title.trim();
   if (!trimmed) return;
-  await db!.execute({
+  await db.execute({
     sql: "UPDATE flashcard_decks SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?",
     args: [trimmed, new Date().toISOString(), deckId, GUEST_USER_ID],
   });
 }
 
 export async function deleteDeck(deckId: string): Promise<void> {
-  if (!(await writable())) return;
-  await db!.batch(
+  const db = await writable();
+  if (!db) return;
+  await db.batch(
     [
       { sql: "DELETE FROM flashcard_deck_cards WHERE deck_id = ?", args: [deckId] },
       { sql: "DELETE FROM flashcard_decks WHERE id = ? AND user_id = ?", args: [deckId, GUEST_USER_ID] },
-    ],
-    "write"
+    ]
   );
 }
 
@@ -306,26 +317,27 @@ export async function deleteDeck(deckId: string): Promise<void> {
 /** Creates the flashcard_cards row if missing; deliberately filing a word into
  * a deck is a strong enough signal to silently clear a prior exclusion. */
 export async function addWordToDeck(deckId: string, simp: string): Promise<void> {
-  if (!(await writable())) return;
+  const db = await writable();
+  if (!db) return;
   const trimmed = simp.trim();
   if (!trimmed) return;
 
   const now = new Date().toISOString();
-  await db!.execute({
+  await db.execute({
     sql: `INSERT INTO flashcard_cards (id, user_id, simp, due_at, created_at)
           VALUES (?, ?, ?, ?, ?)
           ON CONFLICT(user_id, simp) DO UPDATE SET excluded_at = NULL`,
     args: [crypto.randomUUID(), GUEST_USER_ID, trimmed, now, now],
   });
 
-  const cardRes = await db!.execute({
+  const cardRes = await db.execute({
     sql: "SELECT id FROM flashcard_cards WHERE user_id = ? AND simp = ?",
     args: [GUEST_USER_ID, trimmed],
   });
   const cardId = (cardRes.rows[0] as Record<string, unknown> | undefined)?.id as string | undefined;
   if (!cardId) return;
 
-  await db!.execute({
+  await db.execute({
     sql: `INSERT INTO flashcard_deck_cards (deck_id, card_id, added_at)
           VALUES (?, ?, ?)
           ON CONFLICT(deck_id, card_id) DO NOTHING`,
@@ -336,8 +348,9 @@ export async function addWordToDeck(deckId: string, simp: string): Promise<void>
 /** Manual-deck membership only — leaves the flashcard_cards row (and its SRS
  * state / other deck memberships) untouched. */
 export async function removeWordFromDeck(deckId: string, cardId: string): Promise<void> {
-  if (!(await writable())) return;
-  await db!.execute({
+  const db = await writable();
+  if (!db) return;
+  await db.execute({
     sql: "DELETE FROM flashcard_deck_cards WHERE deck_id = ? AND card_id = ?",
     args: [deckId, cardId],
   });
@@ -348,16 +361,18 @@ export async function removeWordFromDeck(deckId: string, cardId: string): Promis
  * auto decks alike) without touching manual-deck membership rows —
  * restoreWord() below un-hides it back into exactly the decks it was already in. */
 export async function excludeWord(simp: string): Promise<void> {
-  if (!(await writable())) return;
-  await db!.execute({
+  const db = await writable();
+  if (!db) return;
+  await db.execute({
     sql: "UPDATE flashcard_cards SET excluded_at = ? WHERE user_id = ? AND simp = ?",
     args: [new Date().toISOString(), GUEST_USER_ID, simp.trim()],
   });
 }
 
 export async function restoreWord(simp: string): Promise<void> {
-  if (!(await writable())) return;
-  await db!.execute({
+  const db = await writable();
+  if (!db) return;
+  await db.execute({
     sql: "UPDATE flashcard_cards SET excluded_at = NULL WHERE user_id = ? AND simp = ?",
     args: [GUEST_USER_ID, simp.trim()],
   });
@@ -367,16 +382,18 @@ export async function restoreWord(simp: string): Promise<void> {
  * auto-detected leeches (see FlashcardEngine.isLeech). Does not touch
  * `lapses`, so it never corrupts the real failure count. */
 export async function flagWordHard(simp: string): Promise<void> {
-  if (!(await writable())) return;
-  await db!.execute({
+  const db = await writable();
+  if (!db) return;
+  await db.execute({
     sql: "UPDATE flashcard_cards SET flagged_hard_at = ? WHERE user_id = ? AND simp = ?",
     args: [new Date().toISOString(), GUEST_USER_ID, simp.trim()],
   });
 }
 
 export async function unflagWordHard(simp: string): Promise<void> {
-  if (!(await writable())) return;
-  await db!.execute({
+  const db = await writable();
+  if (!db) return;
+  await db.execute({
     sql: "UPDATE flashcard_cards SET flagged_hard_at = NULL WHERE user_id = ? AND simp = ?",
     args: [GUEST_USER_ID, simp.trim()],
   });
@@ -389,11 +406,12 @@ export async function unflagWordHard(simp: string): Promise<void> {
  * caller is responsible for confirming with the user first. If viewed again
  * later, it re-enters as a brand-new card via upsertFlashcardOnView. */
 export async function forgetWord(simp: string): Promise<void> {
-  if (!(await writable())) return;
+  const db = await writable();
+  if (!db) return;
   const trimmed = simp.trim();
   if (!trimmed) return;
 
-  const cardRes = await db!.execute({
+  const cardRes = await db.execute({
     sql: "SELECT id FROM flashcard_cards WHERE user_id = ? AND simp = ?",
     args: [GUEST_USER_ID, trimmed],
   });
@@ -407,7 +425,7 @@ export async function forgetWord(simp: string): Promise<void> {
   }
   statements.push({ sql: "DELETE FROM user_history WHERE label = ?", args: [trimmed] });
 
-  await db!.batch(statements, "write");
+  await db.batch(statements);
 }
 
 // ── Deck list (due counts + last scores + fluency) ───────────────────────────
@@ -458,13 +476,13 @@ export async function getDeckSessions(deckId: string): Promise<DeckSessionEntry[
  * forgetWord(), which *does* delete review_log rows — there the intent is
  * "erase all memory of this word," a fundamentally different operation. */
 export async function deleteSession(sessionId: string): Promise<void> {
-  if (!(await writable())) return;
-  await db!.batch(
+  const db = await writable();
+  if (!db) return;
+  await db.batch(
     [
       { sql: "UPDATE flashcard_review_log SET session_id = NULL WHERE session_id = ?", args: [sessionId] },
       { sql: "DELETE FROM flashcard_sessions WHERE id = ? AND user_id = ?", args: [sessionId, GUEST_USER_ID] },
-    ],
-    "write"
+    ]
   );
 }
 
@@ -532,7 +550,8 @@ export async function startSession(deckId: string): Promise<StartSessionResult> 
  * Either way, exactly one flashcard_sessions row is written, tagged with the
  * same flag, so streak/last-score history can be labeled honestly. */
 export async function submitSession(payload: SessionSubmitPayload): Promise<void> {
-  if (!(await writable())) return;
+  const db = await writable();
+  if (!db) return;
   const { deckId, deckLabel, startedAt, finishedAt, results, totalAttempts, aheadOfSchedule } = payload;
   if (results.length === 0) return;
 
@@ -567,9 +586,10 @@ export async function submitSession(payload: SessionSubmitPayload): Promise<void
     // CURRENT (unchanged) state — fetched fresh, not the client's
     // gradeCard() output, since that computation is never actually applied.
     const ids = results.map((r) => r.card.id);
-    const currentRes = await db!.execute({
-      sql: `SELECT id, ease_factor, interval_days, repetitions, lapses FROM flashcard_cards WHERE id IN (${ids.map(() => "?").join(",")})`,
-      args: ids,
+    const currentRes = await db.execute({
+      // One bound value, not one per card: D1 takes at most 100 a query.
+      sql: "SELECT id, ease_factor, interval_days, repetitions, lapses FROM flashcard_cards WHERE id IN (SELECT value FROM json_each(?))",
+      args: [JSON.stringify(ids)],
     });
     const currentById = new Map(
       currentRes.rows.map((r) => [(r as Record<string, unknown>).id as string, r as Record<string, unknown>])
@@ -632,7 +652,7 @@ export async function submitSession(payload: SessionSubmitPayload): Promise<void
     }
   }
 
-  await db!.batch(statements, "write");
+  await db.batch(statements);
 }
 
 // ── Review history (schema + write path only — no UI consumer yet) ──────────
@@ -640,16 +660,17 @@ export async function submitSession(payload: SessionSubmitPayload): Promise<void
 /** Full graded-review timeline for a word, most recent first. Not wired into
  * any screen yet — see ReviewLogEntry for why tier isn't stored per row. */
 export async function getWordReviewHistory(simp: string): Promise<ReviewLogEntry[]> {
-  if (!(await ready())) return [];
+  const db = await ready();
+  if (!db) return [];
   const trimmed = simp.trim();
-  const cardRes = await db!.execute({
+  const cardRes = await db.execute({
     sql: "SELECT id FROM flashcard_cards WHERE user_id = ? AND simp = ?",
     args: [GUEST_USER_ID, trimmed],
   });
   const cardId = (cardRes.rows[0] as Record<string, unknown> | undefined)?.id as string | undefined;
   if (!cardId) return [];
 
-  const result = await db!.execute({
+  const result = await db.execute({
     sql: `SELECT quality, counted, ease_factor_after, interval_days_after, repetitions_after, lapses_after, reviewed_at
           FROM flashcard_review_log WHERE card_id = ? ORDER BY reviewed_at DESC`,
     args: [cardId],

@@ -1,5 +1,4 @@
 import type {Metadata, Viewport} from "next";
-import {SwAutoUpdate} from "@/components/SwAutoUpdate";
 import {PWATracker} from "@/components/PWATracker";
 import {Toaster} from "@/components/ui/sonner";
 import {ThemeProvider} from "@/components/theme-provider";
@@ -52,7 +51,6 @@ export default function RootLayout({
     >
       <body className="min-h-full flex flex-col bg-background text-foreground font-serif">
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          <SwAutoUpdate />
           <PWATracker />
           {children}
           <Toaster />

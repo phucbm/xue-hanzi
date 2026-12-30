@@ -1,11 +1,11 @@
 /**
  * build-dictionary.ts
- * Generates public/data/dictionary.json from chinese-lexicon + CVDICT + kVietnamese.
+ * Generates data/dictionary.json from chinese-lexicon + CVDICT + kVietnamese.
  *
  * Run ONCE locally whenever source data changes:
  *   npx tsx scripts/build-dictionary.ts
  *
- * The output file is committed to the repo and used at runtime by the browser.
+ * The output file is committed to the repo and loaded into D1 (scripts/dict-load.mts).
  * It is NOT regenerated on every `npm run build`.
  *
  * ── Feature flags ────────────────────────────────────────────────────────────
@@ -38,7 +38,7 @@ const sinoVietOverrides: Record<string, string[]> = JSON.parse(
   fs.readFileSync(path.join(__dirname, "../src/data/sinoViet-overrides.json"), "utf-8")
 );
 
-const OUTPUT = path.join(__dirname, "../public/data/dictionary.json");
+const OUTPUT = path.join(__dirname, "../data/dictionary.json");
 
 // ── makemeahanzi types ────────────────────────────────────────────────────────
 

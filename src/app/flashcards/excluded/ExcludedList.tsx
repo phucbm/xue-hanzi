@@ -6,7 +6,7 @@ import { AppLayoutWithHistory } from "@/components/layout/AppLayoutWithHistory";
 import { Button } from "@/components/ui/button";
 import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { getWordEntries } from "@/app/actions";
+import { getRowEntries } from "@/app/actions";
 import { restoreWord } from "@/app/actions/flashcards";
 import type { FlashcardCard } from "@/core/flashcard-types";
 import type { WordEntry } from "@/core/types";
@@ -23,14 +23,12 @@ export function ExcludedList({ initialCards }: ExcludedListProps) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const pairs = await Promise.all(
-        cards.map(async (c) => {
-          const found = await getWordEntries(c.simp);
-          return [c.simp, found[0]] as const;
-        })
-      );
-      if (cancelled) return;
-      setEntries(new Map(pairs.filter((p): p is [string, WordEntry] => !!p[1])));
+      try {
+        const found = await getRowEntries(cards.map((c) => c.simp));
+        if (!cancelled) setEntries(found);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : String(e));
+      }
     })();
     return () => {
       cancelled = true;

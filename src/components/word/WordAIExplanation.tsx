@@ -37,14 +37,11 @@ function formatPrice(perToken: number): string {
   return `$${per1M < 1 ? per1M.toFixed(2) : per1M.toFixed(0)}`;
 }
 
-function getSavedModel(): AiModel {
-  if (typeof window === "undefined") return getDefaultModel();
+/** The model chosen on this device, or null: none yet, or one that is no longer listed. */
+function getSavedModel(): AiModel | null {
+  if (typeof window === "undefined") return null;
   const saved = localStorage.getItem(AI_MODEL_STORAGE_KEY);
-  if (saved) {
-    const model = getModelById(saved);
-    if (model) return model;
-  }
-  return getDefaultModel();
+  return (saved && getModelById(saved)) || null;
 }
 
 function getModelErrors(): Record<string, string> {
@@ -167,10 +164,11 @@ export function WordAIExplanation({ simp, trad, wordEntry, recentWords }: WordAI
   const [copied, setCopied] = useState(false);
   const [promptCopied, setPromptCopied] = useState(false);
   const [cached, setCached] = useState<AiExplanation | null | undefined>(undefined);
-  const [selectedModel, setSelectedModel] = useState<AiModel>(getSavedModel);
+  const [chosenModel, setSelectedModel] = useState<AiModel | null>(getSavedModel);
   const [modelErrors, setModelErrors] = useState<Record<string, string>>(getModelErrors);
   const [lastUsage, setLastUsage] = useState<StreamUsage | null>(null);
   const isLoggedIn = loggedInHint();
+  const selectedModel = chosenModel ?? getDefaultModel(isLoggedIn);
   const visibleModels = AI_MODELS.filter((m) => !m.paid || isLoggedIn);
 
   function handleSelectModel(m: AiModel) {

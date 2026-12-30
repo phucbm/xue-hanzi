@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Pencil, Trash2, Check, X as XIcon } from "lucide-react";
 import { toast } from "sonner";
-import { getWordEntries } from "@/app/actions";
+import { getRowEntries } from "@/app/actions";
 import { deleteDeck, removeWordFromDeck, renameDeck } from "@/app/actions/flashcards";
 import type { FlashcardCard, FlashcardDeck } from "@/core/flashcard-types";
 import type { WordEntry } from "@/core/types";
@@ -41,14 +41,12 @@ export function DeckDetail({ deck, initialCards }: DeckDetailProps) {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const pairs = await Promise.all(
-        cards.map(async (c) => {
-          const found = await getWordEntries(c.simp);
-          return [c.simp, found[0]] as const;
-        })
-      );
-      if (cancelled) return;
-      setEntries(new Map(pairs.filter((p): p is [string, WordEntry] => !!p[1])));
+      try {
+        const found = await getRowEntries(cards.map((c) => c.simp));
+        if (!cancelled) setEntries(found);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : String(e));
+      }
     })();
     return () => {
       cancelled = true;

@@ -1,7 +1,7 @@
 /**
  * flashcard-engine.ts — pure domain logic for the flashcard feature.
  *
- * No I/O. Constructed once per request from rows already fetched from Turso
+ * No I/O. Constructed once per request from rows already fetched from the database
  * (see loadEngine() in src/app/actions/flashcards.ts), then every derived
  * view — deck list, deck contents, dashboard metrics — is a method here.
  * Adding a new metric later means adding a method to this class, not a new
@@ -11,7 +11,6 @@
  * mastery tiers, dashboard metric definitions and their caveats).
  */
 
-import { getEntries } from "chinese-lexicon";
 import {
   capNewCards,
   EXCLUDED_DECK_ID,
@@ -129,7 +128,6 @@ export interface SystemMetrics {
 export class FlashcardEngine {
   private readonly active: FlashcardCard[];
   private readonly excludedCards: FlashcardCard[];
-  private readonly hskCache = new Map<string, number | undefined>();
 
   constructor(
     cards: FlashcardCard[],
@@ -139,7 +137,9 @@ export class FlashcardEngine {
      * first match per deck as the most recent. */
     private readonly sessions: SessionLogRow[],
     /** The study lessons' vocabulary (material_words), for the course and lesson decks. Empty without the table. */
-    private readonly material: MaterialLink[] = []
+    private readonly material: MaterialLink[] = [],
+    /** HSK level per card word, from the dictionary (hskLevels in server-dictionary.ts). */
+    private readonly hsk: Map<string, number> = new Map()
   ) {
     this.active = cards.filter((c) => !c.excludedAt);
     this.excludedCards = cards.filter((c) => c.excludedAt);
@@ -171,20 +171,6 @@ export class FlashcardEngine {
     const ratio = (masteredCount + learningCount * 0.5) / cards.length;
     const tier: MasteryTier = ratio >= 0.67 ? "mastered" : ratio >= 0.34 ? "learning" : "new";
     return { ratio, tier };
-  }
-
-  /** HSK level lookup via chinese-lexicon's algorithmic difficulty tier —
-   * NOT a curated official exam word list. See .claude/docs/flashcards.md. */
-  private hskLevelOf(simp: string): number | undefined {
-    if (this.hskCache.has(simp)) return this.hskCache.get(simp);
-    let level: number | undefined;
-    try {
-      level = getEntries(simp)[0]?.statistics?.hskLevel;
-    } catch {
-      level = undefined;
-    }
-    this.hskCache.set(simp, level);
-    return level;
   }
 
   /** How many of `cards` would actually enter *today's* session queue: due
@@ -244,10 +230,12 @@ export class FlashcardEngine {
     return { byLabel, byDeckId };
   }
 
+  /** By chinese-lexicon's algorithmic difficulty tier, NOT a curated official exam word list.
+   * See .claude/docs/flashcards.md. */
   getHskGroups(): Map<number, FlashcardCard[]> {
     const groups = new Map<number, FlashcardCard[]>();
     for (const c of this.active) {
-      const hsk = this.hskLevelOf(c.simp);
+      const hsk = this.hsk.get(c.simp);
       if (hsk) {
         if (!groups.has(hsk)) groups.set(hsk, []);
         groups.get(hsk)!.push(c);
