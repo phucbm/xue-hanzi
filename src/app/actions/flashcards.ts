@@ -1,6 +1,8 @@
 "use server";
 
 import { db } from "@/lib/turso";
+import { dictDb } from "@/lib/dictDb";
+import { hskLevels } from "@/core/server-dictionary";
 import { hasSession, requireSession } from "@/lib/session";
 import { GUEST_USER_ID } from "@/lib/aiConstants";
 import {
@@ -118,7 +120,8 @@ async function loadEngine(): Promise<FlashcardEngine | null> {
     };
   });
 
-  return new FlashcardEngine(cards, decks, deckCards, sessions, await loadMaterial());
+  const [material, hsk] = await Promise.all([loadMaterial(), hskLevels(dictDb(), cards.map((c) => c.simp))]);
+  return new FlashcardEngine(cards, decks, deckCards, sessions, material, hsk);
 }
 
 /** The study lessons' vocabulary from `material_words` (owned and rebuilt by the study repo, phucbm/ou-chinese-language
