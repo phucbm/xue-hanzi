@@ -13,9 +13,8 @@
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "images": { "binding": "IMAGES" },
   "services": [
-    { "binding": "WORKER_SELF_REFERENCE", "service": "hieu-chu-han" },
-    // Optional: the private book (src/lib/book.ts). Without that Worker, remove this line.
-    { "binding": "BOOK", "service": "xdhycd-mcp", "entrypoint": "Book" }
+    // The deploy adds the optional binding BOOK (src/lib/book.ts) here when the secret BOOK_SERVICE is set
+    { "binding": "WORKER_SELF_REFERENCE", "service": "hieu-chu-han" }
   ],
   "d1_databases": [
     { "binding": "DICT", "database_name": "hieuchuhan", "database_id": "2b580206-fc59-4cb1-96e9-1bc1405a0d51" },

@@ -45,6 +45,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
+      - name: Add the optional BOOK binding
+        run: node scripts/book-binding.mjs
+        env:
+          BOOK_SERVICE: ${{ secrets.BOOK_SERVICE }}
+
       - name: Deploy
         run: npx opennextjs-cloudflare deploy
         env:

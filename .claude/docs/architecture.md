@@ -56,7 +56,7 @@ The last Vercel deployment (before the move) is kept, and `vercel.json` stops Ve
 
 ## The private book (optional)
 
-For the logged-in owner, a word page shows one more entry, from a private dictionary, and the search finds words by Vietnamese meaning. It lives in another Worker of the owner's, reached through the service binding `BOOK` (`wrangler.jsonc`): a call from Worker to Worker, with no key and no public address. It is optional: without the binding the routes answer 503 and the page shows nothing of it, so a clone only has to remove that line of `wrangler.jsonc`. `next dev` never has it.
+For the logged-in owner, a word page shows one more entry, from a private dictionary, and the search finds words by Vietnamese meaning. It lives in another Worker of the owner's, reached through the service binding `BOOK` (added at deploy time by `scripts/book-binding.mjs` from the GitHub secret `BOOK_SERVICE`; not in `wrangler.jsonc`): a call from Worker to Worker, with no key and no public address. It is optional: without the binding the routes answer 503 and the page shows nothing of it, so a clone only has to remove that line of `wrangler.jsonc`. `next dev` never has it.
 
 - `src/lib/book.ts` is the only file that touches the binding (5 s limit a call).
 - Routes `src/app/api/book/`: `GET word?q=`, `GET meaning?q=`, `GET scan?id=` (a redirect to a picture link good for 10 minutes). Each checks, in this order: the owner's login (401), the binding (503), the input (400), then calls. Every answer is `Cache-Control: private, no-store`.
