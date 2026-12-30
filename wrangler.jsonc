@@ -4,6 +4,8 @@
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // The live domain. DNS record and certificate belong to the Worker (a custom domain).
+  "routes": [{ "pattern": "hieuchuhan.phucbm.com", "custom_domain": true }],
   "workers_dev": true,
   "preview_urls": false,
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
