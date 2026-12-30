@@ -22,6 +22,7 @@ import {ReportIssueDialog} from "@/components/ReportIssueDialog";
 import {WordAIExplanation} from "@/components/word/WordAIExplanation";
 import {AddToFlashcardsButton} from "@/components/word/AddToFlashcardsButton";
 import {WordMaterialNote} from "@/components/word/WordMaterialNote";
+import {BookEntry} from "@/components/word/BookEntry";
 import {Braces, Flag} from "lucide-react";
 
 interface WordTabContentProps {
@@ -76,6 +77,8 @@ export function WordTabContent({ entry, onWordClick, recentWords, onForgotten }:
                     <WordInfoBox entry={entry}/>
                     {isSingleChar && <StrokeBox simp={entry.simp} trad={entry.trad} defaultTrad={!!entry.key}/>}
                 </div>
+
+                <BookEntry simp={wordKey(entry)}/>
 
                 <WordMaterialNote simp={wordKey(entry)}/>
 

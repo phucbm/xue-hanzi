@@ -12,9 +12,18 @@ export function isLoggedIn(): boolean {
   return localStorage.getItem(LOGGED_IN_KEY) === "1";
 }
 
+/** Fired on this tab when the hint changes, for parts of a page that show only to the owner. */
+const LOGIN_EVENT = "hch-login";
+
+export function onLoginChange(listener: () => void): () => void {
+  window.addEventListener(LOGIN_EVENT, listener);
+  return () => window.removeEventListener(LOGIN_EVENT, listener);
+}
+
 function setFlag(on: boolean) {
   if (on) localStorage.setItem(LOGGED_IN_KEY, "1");
   else localStorage.removeItem(LOGGED_IN_KEY);
+  window.dispatchEvent(new Event(LOGIN_EVENT));
 }
 
 export async function login(passphrase: string): Promise<boolean> {
