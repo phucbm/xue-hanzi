@@ -5,8 +5,8 @@ const SUCCESS = 0;
 const FAILED = 1;
 
 /**
- * Sends spans to Langfuse's OTLP endpoint with the platform's fetch: the default exporter sends through node:http,
- * from which nothing arrived on Workers. A failure is logged.
+ * Sends spans to Langfuse's OTLP endpoint with the platform's fetch (the default exporter sends through node:http,
+ * which Workers only emulates). A failure is logged.
  */
 export function langfuseExporter(): SpanExporter {
   const url = `${(process.env.LANGFUSE_BASE_URL ?? "https://cloud.langfuse.com").replace(/\/$/, "")}/api/public/otel/v1/traces`;
@@ -14,7 +14,6 @@ export function langfuseExporter(): SpanExporter {
 
   return {
     export(spans, done) {
-      console.log("Langfuse export called", spans.length);
       const body = JsonTraceSerializer.serializeRequest(spans);
       fetch(url, {
         method: "POST",
@@ -24,7 +23,6 @@ export function langfuseExporter(): SpanExporter {
       })
         .then(async (res) => {
           if (!res.ok) throw new Error(`Langfuse ${res.status}: ${await res.text()}`);
-          console.log("Langfuse export ok", spans.length, spans[0]?.startTime?.[0], (await res.text()).slice(0, 200));
           done({ code: SUCCESS });
         })
         .catch((error) => {
