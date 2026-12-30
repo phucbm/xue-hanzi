@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "hieu-chu-han",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "images": { "binding": "IMAGES" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "hieu-chu-han" }],
+  "d1_databases": [
+    { "binding": "DICT", "database_name": "hieuchuhan", "database_id": "2b580206-fc59-4cb1-96e9-1bc1405a0d51" }
+  ],
+  // Dictionary routes: per visitor address (src/lib/dictRoute.ts)
+  "ratelimits": [{ "name": "DICT_LIMIT", "namespace_id": "3022", "simple": { "limit": 120, "period": 60 } }],
+  "observability": { "enabled": true }
+}

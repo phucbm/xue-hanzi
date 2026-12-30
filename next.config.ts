@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import withSerwistInit from "@serwist/next";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 const withSerwist = withSerwistInit({
   swSrc: "src/app/sw.ts",
@@ -14,3 +15,6 @@ const nextConfig: NextConfig = {
 };
 
 export default withSerwist(nextConfig);
+
+// Gives `next dev` the Worker bindings of wrangler.jsonc (local D1, rate limit).
+initOpenNextCloudflareForDev();

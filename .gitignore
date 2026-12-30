@@ -53,3 +53,8 @@ public/swe-worker*
 
 # database dumps (npm run db:dump, before each migration)
 /db/dumps/
+
+# Cloudflare (adapter output, local bindings and variables)
+/.open-next/
+/.wrangler/
+.dev.vars
