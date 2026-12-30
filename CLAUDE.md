@@ -18,7 +18,7 @@
 - The app runs on Cloudflare Workers (`.claude/docs/architecture.md`, "Cloudflare"). Never build the Worker on this machine (`opennextjs-cloudflare build` can copy `.env` files into it): push, and GitHub Actions builds and deploys.
 - Nothing is offline: no service worker is registered. Keep `public/sw.js`, which removes the old one.
 - `kVietnamese` values in `src/data/kVietnamese.json` are raw Unicode Unihan — space-separated readings per codepoint key (e.g. `"U+4E2D": "trung"`).
-- AI (OpenRouter) is opt-in, enabled only when `OPENROUTER_API_KEY` is set (server-side). Rate limits in D1 `ai_usage_log`. Constants in `src/lib/aiConstants.ts`. Both `/api/ai/stream` (word analysis) and `/api/ai/recognize` (handwriting) share the same pool and `AI_MODEL` env var.
+- AI (OpenRouter) is opt-in, enabled only when `OPENROUTER_API_KEY` is set (server-side). Rate limits in D1 `ai_usage_log`. Constants in `src/lib/aiConstants.ts`.
 - `"use server"` files can only export async functions — never export plain constants from them, put shared constants in a separate non-server file.
 - Dexie has been removed. No client-side DB — all persistence is D1 (server) or localStorage.
 - Always show the full error message in the UI. Never swallow errors into generic strings like "Có lỗi xảy ra". In catch blocks: `toast.error(e instanceof Error ? e.message : String(e))`.

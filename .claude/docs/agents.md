@@ -13,7 +13,7 @@ Placeholders: `{{simp}}`, `{{trad}}`, `{{trad_line}}`, `{{dict_context}}`, `{{re
 
 ## Model selection
 `src/lib/aiModels.ts` — list of allowed free OpenRouter models. Client sends `modelId`; server validates via `isAllowedModel()`.
-Resolution order: `AI_MODEL` env var → validated `modelId` from client → `getDefaultModel()`.
+Resolution order: validated `modelId` from client → `getDefaultModel()`.
 
 ## Rate limiting
 IP-based daily cap (`IP_DAILY_LIMIT`) tracked in D1 `ai_usage_log`. No client-side limit.
@@ -23,4 +23,3 @@ IP-based daily cap (`IP_DAILY_LIMIT`) tracked in D1 `ai_usage_log`. No client-si
 
 ## Env vars
 - `OPENROUTER_API_KEY` — server-side only; route returns 503 if unset
-- `AI_MODEL` — server-side only; overrides client model selection
