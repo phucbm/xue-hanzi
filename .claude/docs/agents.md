@@ -16,7 +16,7 @@ Placeholders: `{{simp}}`, `{{trad}}`, `{{trad_line}}`, `{{dict_context}}`, `{{re
 Resolution order: `AI_MODEL` env var → validated `modelId` from client → `getDefaultModel()`.
 
 ## Rate limiting
-IP-based daily cap (`IP_DAILY_LIMIT`) tracked in Turso `ai_usage_log`. No client-side limit.
+IP-based daily cap (`IP_DAILY_LIMIT`) tracked in D1 `ai_usage_log`. No client-side limit.
 
 ## Usage tracking
 `src/components/PWATracker.tsx` — tracks AI explanation calls via counterapi.dev (anonymous hit counter, no user data).

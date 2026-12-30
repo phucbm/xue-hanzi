@@ -6,7 +6,7 @@ pattern as the rest of the app (see root `CLAUDE.md`). Long-term/deep-use tool
 (university Chinese study), not a casual toy — the schema and algorithm favor
 correctness over minimalism.
 
-## Data model (Turso)
+## Data model (D1)
 
 Defined in `db/migrations/` (see `.claude/docs/database.md`).
 
@@ -60,11 +60,10 @@ CREATE TABLE flashcard_review_log (
 );
 ```
 
-Note: this app doesn't run with `PRAGMA foreign_keys = ON`, so the `ON DELETE
-CASCADE`/`SET NULL` above are documentation of intent, not enforced by
-SQLite — every delete path (`forgetWord`, `deleteDeck`) does the cascading
-explicitly in application code. Don't rely on the FK alone if you add a new
-delete path; check what else references the row first.
+Note: D1 always enforces foreign keys, so `ON DELETE CASCADE`/`SET NULL` above
+happen, and a row that points at nothing is refused. The delete paths
+(`forgetWord`, `deleteDeck`, `deleteSession`) still do the same explicitly, in
+one batch. A new delete path: check what else references the row first.
 
 `flashcard_sessions.deck_id` is only set for manual decks; auto decks (e.g.
 `hsk:3`) don't have a row anywhere, so their sessions are identified by
@@ -491,7 +490,7 @@ it's re-fetched after every action (`refresh()`), not optimistically assumed.
 ## `FlashcardEngine` — the domain layer
 
 `src/core/flashcard-engine.ts` is a plain class, **no I/O**, constructed once
-per request from rows already fetched from Turso:
+per request from rows already fetched from the database:
 
 ```ts
 const engine = new FlashcardEngine(cards, decks, deckCards, sessions);
