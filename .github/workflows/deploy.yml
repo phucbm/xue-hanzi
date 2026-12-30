@@ -3,7 +3,7 @@ name: Deploy to Cloudflare
 # The Worker is built only here. Runtime secrets are Worker secrets, set once with `wrangler secret put`.
 on:
   push:
-    branches: [cloudflare, main]
+    branches: [main]
     paths-ignore: [".claude/**", "CLAUDE.md", "README.md", ".env.example"]
   workflow_dispatch:
 
@@ -52,7 +52,7 @@ jobs:
 
       - name: Health check
         run: |
-          base=https://hieu-chu-han.bmp.workers.dev
+          base=https://hieuchuhan.phucbm.com
           for path in / /api/auth/session "/api/dict/search?q=xue"; do
             curl -fsS --retry 10 --retry-delay 6 --retry-all-errors --max-time 30 -o /dev/null -w "%{http_code} $path\n" "$base$path"
           done
