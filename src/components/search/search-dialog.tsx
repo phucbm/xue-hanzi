@@ -44,6 +44,11 @@ import { HanziInput } from "@/components/hanzi/HanziInput"
 import { RecentSearch } from "@/components/search/RecentSearch"
 import { AddToFlashcardsButton } from "@/components/word/AddToFlashcardsButton"
 import type { WordEntry } from "@/core/types"
+import { BookMeanings } from "@/components/search/BookMeanings"
+import { askBook } from "@/lib/bookClient"
+import { meaningRows, NO_ROWS, type MeaningRow } from "@/lib/bookView"
+import type { BookMeaning } from "@/lib/bookTypes"
+import { isLoggedIn } from "@/lib/passphrase"
 
 type SearchMode = "text" | "draw"
 
@@ -75,6 +80,8 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
   const [results, setResults] = useState<WordEntry[]>([])
   const [searched, setSearched] = useState(false)
   const [searching, setSearching] = useState(false)
+  // The second group, by Vietnamese meaning (the private book): only the logged-in owner asks for it.
+  const [book, setBook] = useState<{ rows: MeaningRow[]; error?: string; pending: boolean }>(NO_ROWS)
   const inputRef = useRef<HTMLInputElement>(null)
   // Only the latest search fills the list; typing or clearing drops the one in flight.
   const searchRef = useRef(0)
@@ -113,6 +120,14 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
     if (!q) return
     const request = ++searchRef.current
     setSearching(true)
+    const byMeaning = isLoggedIn() && !/\p{Script=Han}/u.test(q)
+    setBook(byMeaning ? { rows: [], pending: true } : NO_ROWS)
+    if (byMeaning) {
+      askBook<BookMeaning>("meaning", [...q].slice(0, 40).join(""))
+        .then((answer) => ({ rows: meaningRows(answer), pending: false }))
+        .catch((e) => ({ rows: [], error: e instanceof Error ? e.message : String(e), pending: false }))
+        .then((next) => { if (request === searchRef.current) setBook(next) })
+    }
     let found: WordEntry[]
     try {
       found = await searchWords(q)
@@ -216,7 +231,7 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
             {!searched && results.length === 0 && (
               <RecentSearch labels={recentWordLabels} onSelect={handleSelect} />
             )}
-            {searched && results.length === 0 ? (
+            {searched && results.length === 0 && !book.pending && !book.rows.length ? (
               <p className="text-sm text-muted-foreground text-center py-8">
                 Không tìm thấy kết quả.
               </p>
@@ -250,6 +265,7 @@ export function SearchDialog({ open, onOpenChange, onSelect, recentWordLabels = 
                 ))}
               </ul>
             )}
+            {searched && <BookMeanings {...book} listed={results} onSelect={handleSelect} />}
           </div>
         </div>
 
