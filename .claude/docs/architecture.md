@@ -22,7 +22,7 @@ Live at: **hieuchuhan.phucbm.com**
 | Data | The dictionary: D1 database `hieuchuhan`, loaded from `data/dictionary.json`. The owner's data (history, flashcards, AI cache and usage) and the word index: D1 database `hieuchuhan-app`, schema in `db/migrations/` (`.claude/docs/database.md`) |
 | Server | Next.js server runtime on Cloudflare Workers (`@opennextjs/cloudflare`): API routes (`src/app/api/`) and server actions (`src/app/actions/`) |
 | Login | One owner, no accounts: the passphrase sets an httpOnly session cookie (`src/lib/session.ts`) |
-| Deploy | GitHub Actions (`.github/workflows/deploy.yml`) on a push to `cloudflare` or `main` |
+| Deploy | GitHub Actions (`.github/workflows/deploy.yml`) on a push to `main` |
 
 ## Key architectural decision: the dictionary in D1
 
@@ -43,7 +43,16 @@ A search reads every row (about 0.1–0.2 s in D1), and D1 runs one query at a t
 - Runtime secrets are Worker secrets (`wrangler secret put`): `HISTORY_PASSPHRASE`, `OPENROUTER_API_KEY`, `DISCORD_WEBHOOK_URL`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_BASE_URL`. GitHub holds `CLOUDFLARE_API_TOKEN`, the variable `CLOUDFLARE_ACCOUNT_ID` and, for the build, `NEXT_PUBLIC_COUNTERAPI_KEY`.
 - Langfuse is given the platform's `fetch` (`src/lib/langfuseExporter.ts`): its Node transport doesn't work on Workers.
 - No disk: the prompts in `public/prompts/` are imported as text (turbopack rule in `next.config.ts`). The visitor's address is `cf-connecting-ip`.
-- The `workers.dev` address answers with `X-Robots-Tag: noindex` (`next.config.ts`, `public/_headers`).
+- The app is served at `hieuchuhan.phucbm.com`, a custom domain of the Worker (`routes` in `wrangler.jsonc`). The `workers.dev` address is off.
+
+### Going back to Vercel
+
+The last Vercel deployment (before the move) is kept, and `vercel.json` stops Vercel from building newer commits. It reads and writes the old Turso database, so anything saved in D1 since the move has to be carried over by hand. In order:
+
+1. Remove the Worker's custom domain (Cloudflare dashboard: the Worker, Settings, Domains).
+2. Add the DNS record `hieuchuhan.phucbm.com CNAME e138b8a9f73ab45d.vercel-dns-017.com`, DNS only.
+3. Put `main` back to the tree before merge `c60b64a` in a new commit, keeping `vercel.json`, and push. The study repo must then read the dictionary from `public/data/dictionary.json` again.
+4. Dump D1 (`npm run db:dump`) before anything else is done with the data.
 
 ## Data sources
 

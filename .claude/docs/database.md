@@ -25,7 +25,7 @@ D1 takes at most 100 bound values a query and 100 KB a statement: a list goes in
 
 ## From Turso
 
-The data was copied from Turso, which the version on Vercel still writes. Turso is only read:
+The data was copied from Turso, which the old Vercel deployment used. Turso is only read:
 
 ```
 npx tsx --env-file=.env.local scripts/turso-to-d1.mts            full copy (refuses if D1 has rows Turso doesn't)

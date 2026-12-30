@@ -61,7 +61,7 @@ npm run dict:load -- --local
 
 ## Deploy
 
-The app runs on Cloudflare Workers, with the dictionary in D1. A push to `cloudflare` or `main` runs `.github/workflows/deploy.yml`: typecheck, build, load the dictionary if it changed, deploy, health check. Don't build the Worker on your own machine.
+The app runs on Cloudflare Workers, with the dictionary in D1. A push to `main` runs `.github/workflows/deploy.yml`: typecheck, build, load the dictionary if it changed, deploy, health check. Don't build the Worker on your own machine.
 
 ---
 
